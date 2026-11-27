@@ -88,7 +88,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     // 2. If Vercel Blob token is available, store in Vercel Blob
-    const blobToken = process.env.BLOB_READ_WRITE_TOKEN || "vercel_blob_rw_GzJt0cYYan0Lyo3j_jIsfvggmKDh7YesB9HREod5uBqrJOw";
+    const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
     if (blobToken) {
       try {
         const { put } = await import('@vercel/blob');

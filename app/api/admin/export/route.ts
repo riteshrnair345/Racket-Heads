@@ -1,17 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getPlayers } from '@/lib/db';
 import JSZip from 'jszip';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export async function GET(request: Request) {
+  const unauthorized = await requireAdmin();
+  if (unauthorized) return unauthorized;
+
   const { searchParams } = new URL(request.url);
-  const pin = searchParams.get('pin');
   const eventId = searchParams.get('eventId');
-
-  const adminPin = process.env.NEXT_PUBLIC_ADMIN_PIN;
-
-  if (!adminPin || pin !== adminPin) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  }
 
   if (!eventId) {
     return NextResponse.json({ success: false, error: 'Missing eventId' }, { status: 400 });

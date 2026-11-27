@@ -1,13 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getPlayers, upsertPlayer, getEvents } from '@/lib/db';
 import { getTransporter, EMAIL_FROM } from '@/lib/email';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export async function POST(request: Request) {
   try {
-    const authHeader = request.headers.get('authorization');
-    if (authHeader !== `Bearer ${process.env.NEXT_PUBLIC_ADMIN_PIN || "0000"}`) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const unauthorized = await requireAdmin();
+    if (unauthorized) return unauthorized;
 
     const { playerId, eventId, markPaid } = await request.json();
 

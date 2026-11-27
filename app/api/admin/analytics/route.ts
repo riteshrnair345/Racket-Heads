@@ -1,13 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getAnalyticsData } from '@/lib/db';
+import { requireAdmin } from '@/lib/admin-auth';
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const pin = searchParams.get('pin');
-
-  if (pin !== (process.env.NEXT_PUBLIC_ADMIN_PIN || '0000')) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+export async function GET() {
+  const unauthorized = await requireAdmin();
+  if (unauthorized) return unauthorized;
 
   try {
     const data = await getAnalyticsData();

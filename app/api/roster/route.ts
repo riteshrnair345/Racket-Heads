@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getPlayers, getEvents } from '@/lib/db';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
+    const unauthorized = await requireAdmin();
+    if (unauthorized) return unauthorized;
+
     const { searchParams } = new URL(request.url);
     const eventId = searchParams.get('eventId');
     

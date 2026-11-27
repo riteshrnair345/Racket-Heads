@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getGalleryItems, saveGalleryItems } from '@/lib/db';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export async function PUT(request: Request) {
   try {
-    const authHeader = request.headers.get('authorization');
-    if (authHeader !== `Bearer ${process.env.NEXT_PUBLIC_ADMIN_PIN || "0000"}`) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const unauthorized = await requireAdmin();
+    if (unauthorized) return unauthorized;
 
     const { orderedIds } = await request.json();
     if (!Array.isArray(orderedIds)) {

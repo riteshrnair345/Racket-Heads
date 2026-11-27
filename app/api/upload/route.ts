@@ -2,6 +2,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { requireAdmin } from '@/lib/admin-auth';
 
 // Configure Cloudinary if credentials are present
 const isCloudinaryConfigured = !!(
@@ -22,10 +23,8 @@ if (isCloudinaryConfigured) {
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
-  const authHeader = request.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.NEXT_PUBLIC_ADMIN_PIN || "0000"}`) {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
-  }
+  const unauthorized = await requireAdmin();
+  if (unauthorized) return unauthorized;
 
   const { searchParams } = new URL(request.url);
   let filename = searchParams.get('filename') || 'upload.jpg';

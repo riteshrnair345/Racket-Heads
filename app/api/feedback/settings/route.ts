@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getFeedbackSettings, saveFeedbackSettings } from '@/lib/db';
-
-const ADMIN_PIN = process.env.ADMIN_PIN || '9999';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export async function GET() {
   try {
@@ -14,10 +13,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader || authHeader !== `Bearer ${ADMIN_PIN}`) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const unauthorized = await requireAdmin();
+    if (unauthorized) return unauthorized;
 
     const body = await request.json();
     if (!body.settings || typeof body.settings !== 'object') {

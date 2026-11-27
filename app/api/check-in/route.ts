@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getPlayerByQrId, upsertPlayer, getEvents } from '@/lib/db';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export async function POST(request: Request) {
   try {
+    const unauthorized = await requireAdmin();
+    if (unauthorized) return unauthorized;
+
     const body = await request.json();
     const { qrId, eventId } = body;
 

@@ -1,13 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getFeedbacks, saveFeedbacks, Feedback } from '@/lib/db';
 import { randomUUID } from 'crypto';
+import { requireAdmin } from '@/lib/admin-auth';
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
-    const authHeader = request.headers.get('authorization');
-    if (authHeader !== `Bearer ${process.env.NEXT_PUBLIC_ADMIN_PIN || "0000"}`) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const unauthorized = await requireAdmin();
+    if (unauthorized) return unauthorized;
 
     const feedbacks = await getFeedbacks();
     
@@ -84,6 +83,9 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const unauthorized = await requireAdmin();
+    if (unauthorized) return unauthorized;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 

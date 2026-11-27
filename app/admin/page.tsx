@@ -7,8 +7,6 @@ import { upload } from "@vercel/blob/client";
 import { Camera, Users, CheckCircle, XCircle, RefreshCw, Loader2, Lock, LogOut, Trophy, Clock, Phone, Zap, Download, CalendarPlus, Database, Calendar, Trash2, Image as ImageIcon, ChevronDown, Edit2, Save, MessageSquare, Star, ChevronLeft, ChevronRight, BarChart3, MapPin, Settings, X, Mail, CreditCard, AlertTriangle, Copy } from "lucide-react";
 import VideoPlayer, { getInstagramReelId, InstagramIcon } from "@/components/VideoPlayer";
 
-const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN || "0000";
-
 type RosterItem = {
   id: string;
   name: string;
@@ -60,15 +58,29 @@ export default function WeekendBaddieApp() {
   }, []);
 
   useEffect(() => {
-    const authState = localStorage.getItem("wb_auth");
-    if (authState === "true") {
-      setIsAuthenticated(true);
-    }
-    setIsLoadingAuth(false);
+    let active = true;
+    fetch('/api/admin/auth', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (active) {
+          setIsAuthenticated(Boolean(data?.authenticated));
+        }
+      })
+      .catch(() => {
+        if (active) setIsAuthenticated(false);
+      })
+      .finally(() => {
+        if (active) setIsLoadingAuth(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem("wb_auth");
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/admin/auth', { method: 'DELETE' });
+    } catch {}
     setIsAuthenticated(false);
   };
 
@@ -148,7 +160,7 @@ function AnalyticsView() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch(`/api/admin/analytics?pin=${ADMIN_PIN}`)
+    fetch('/api/admin/analytics')
       .then((res) => res.json())
       .then((d) => {
         setData(d);
@@ -239,16 +251,31 @@ function AnalyticsView() {
 
 function LoginView({ onLogin }: { onLogin: () => void }) {
   const [pin, setPin] = useState("");
-  const [error, setError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pin === ADMIN_PIN) {
-      localStorage.setItem("wb_auth", "true");
-      onLogin();
-    } else {
-      setError(true);
-      setPin("");
+    if (!pin.trim() || submitting) return;
+    setSubmitting(true);
+    setErrorMessage("");
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        onLogin();
+      } else {
+        setErrorMessage(data.error || "Incorrect PIN. Please try again.");
+        setPin("");
+      }
+    } catch {
+      setErrorMessage("Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -275,23 +302,32 @@ function LoginView({ onLogin }: { onLogin: () => void }) {
               value={pin}
               onChange={(e) => {
                 setPin(e.target.value);
-                setError(false);
+                setErrorMessage("");
               }}
               placeholder="••••"
-              className={`w-full bg-white border ${error ? "border-rose-300 focus:border-rose-500 focus:ring-rose-500/10" : "border-brand-purple/20 focus:border-brand-purple focus:ring-brand-purple/10"} rounded-2xl px-4 py-4 text-center text-2xl font-mono text-brand-purple placeholder:text-brand-purple/30 focus:outline-none focus:ring-4 transition-all shadow-inner font-bold`}
+              disabled={submitting}
+              className={`w-full bg-white border ${errorMessage ? "border-rose-300 focus:border-rose-500 focus:ring-rose-500/10" : "border-brand-purple/20 focus:border-brand-purple focus:ring-brand-purple/10"} rounded-2xl px-4 py-4 text-center text-2xl font-mono text-brand-purple placeholder:text-brand-purple/30 focus:outline-none focus:ring-4 transition-all shadow-inner font-bold disabled:opacity-60`}
               autoFocus
             />
-            {error && (
+            {errorMessage && (
               <p className="text-rose-500 text-sm font-semibold text-center mt-3 animate-in slide-in-from-top-1">
-                Incorrect PIN. Please try again.
+                {errorMessage}
               </p>
             )}
           </div>
           <button
             type="submit"
-            className="w-full bg-brand-purple hover:bg-[#2A1244] text-white font-bold py-4 px-4 rounded-2xl transition-all shadow-[0_8px_20px_rgba(58,26,93,0.25)] hover:shadow-[0_12px_25px_rgba(58,26,93,0.35)] hover:-translate-y-0.5"
+            disabled={submitting || !pin.trim()}
+            className="w-full bg-brand-purple hover:bg-[#2A1244] disabled:opacity-60 text-white font-bold py-4 px-4 rounded-2xl transition-all shadow-[0_8px_20px_rgba(58,26,93,0.25)] hover:shadow-[0_12px_25px_rgba(58,26,93,0.35)] hover:-translate-y-0.5 flex items-center justify-center gap-2"
           >
-            Unlock App
+            {submitting ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>Verifying...</span>
+              </>
+            ) : (
+              "Unlock App"
+            )}
           </button>
         </form>
       </div>
@@ -492,9 +528,7 @@ function DashboardView() {
   const fetchReconcilePayments = async () => {
     setIsFetchingReconcile(true);
     try {
-      const res = await fetch('/api/admin/reconcile-payments', {
-        headers: { 'Authorization': `Bearer ${ADMIN_PIN}` }
-      });
+      const res = await fetch('/api/admin/reconcile-payments');
       const data = await res.json();
       if (data.success) {
         setReconcilePayments(data.payments);
@@ -616,7 +650,7 @@ function DashboardView() {
           <button
             onClick={() => {
               if (selectedEventId) {
-                window.location.href = `/api/admin/export?pin=${ADMIN_PIN}&eventId=${selectedEventId}`;
+                window.location.href = `/api/admin/export?eventId=${selectedEventId}`;
               }
             }}
             disabled={!selectedEventId}
@@ -738,8 +772,7 @@ function DashboardView() {
                                   const res = await fetch('/api/admin/send-payment-link', {
                                     method: 'POST',
                                     headers: {
-                                      'Content-Type': 'application/json',
-                                      'Authorization': `Bearer ${ADMIN_PIN}`
+                                      'Content-Type': 'application/json'
                                     },
                                     body: JSON.stringify({ playerId: person.id, eventId: selectedEventId })
                                   });
@@ -786,8 +819,7 @@ function DashboardView() {
                                   const res = await fetch('/api/promote', {
                                     method: 'POST',
                                     headers: {
-                                      'Content-Type': 'application/json',
-                                      'Authorization': `Bearer ${ADMIN_PIN}`
+                                      'Content-Type': 'application/json'
                                     },
                                     body: JSON.stringify({ playerId: person.id, eventId: selectedEventId, markPaid: true })
                                   });
@@ -829,8 +861,7 @@ function DashboardView() {
                               const res = await fetch('/api/admin/resend-email', {
                                 method: 'POST',
                                 headers: {
-                                  'Content-Type': 'application/json',
-                                  'Authorization': `Bearer ${ADMIN_PIN}`
+                                  'Content-Type': 'application/json'
                                 },
                                 body: JSON.stringify({ playerId: person.id, eventId: selectedEventId })
                               });
@@ -862,8 +893,7 @@ function DashboardView() {
                               const res = await fetch('/api/delete-participant', {
                                 method: 'POST',
                                 headers: {
-                                  'Content-Type': 'application/json',
-                                  'Authorization': `Bearer ${ADMIN_PIN}`
+                                  'Content-Type': 'application/json'
                                 },
                                 body: JSON.stringify({ playerId: person.id, eventId: selectedEventId })
                               });
@@ -907,7 +937,7 @@ function DashboardView() {
               try {
                 const res = await fetch('/api/admin/add-participant', {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ADMIN_PIN}` },
+                  headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ ...addFormData, eventId: selectedEventId })
                 });
                 if (res.ok) {
@@ -1017,8 +1047,7 @@ function DashboardView() {
                               const res = await fetch('/api/admin/reconcile-payments', {
                                 method: 'POST',
                                 headers: {
-                                  'Content-Type': 'application/json',
-                                  'Authorization': `Bearer ${ADMIN_PIN}`
+                                  'Content-Type': 'application/json'
                                 },
                                 body: JSON.stringify({
                                   paymentId: pay.id,
@@ -1147,8 +1176,7 @@ function EventsView() {
       const res = await fetch('/api/events', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ADMIN_PIN}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ name, date, time, venue, requiresPayment, amount, participantLimit: limit, waitlistThreshold: eventType === 'doubles' ? 0 : waitlistThreshold, eventType, isActive: true })
       });
@@ -1176,8 +1204,7 @@ function EventsView() {
       await fetch('/api/events', {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ADMIN_PIN}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ id: event.id, isActive: !event.isActive })
       });
@@ -1192,8 +1219,7 @@ function EventsView() {
       await fetch('/api/events', {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ADMIN_PIN}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ id: event.id, isFeedbackOpen: !event.isFeedbackOpen })
       });
@@ -1208,8 +1234,7 @@ function EventsView() {
       const res = await fetch('/api/events', {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ADMIN_PIN}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ 
           id: event.id, 
@@ -1237,10 +1262,7 @@ function EventsView() {
     if (!window.confirm(`Are you sure you want to delete the event "${event.name}"?`)) return;
     try {
       await fetch(`/api/events?id=${event.id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${ADMIN_PIN}`
-        }
+        method: 'DELETE'
       });
       fetchEvents();
     } catch (err) {
@@ -1726,9 +1748,7 @@ function MasterDBView() {
 
   const fetchDb = async () => {
     try {
-      const res = await fetch('/api/master-db', {
-        headers: { 'Authorization': `Bearer ${ADMIN_PIN}` }
-      });
+      const res = await fetch('/api/master-db');
       const data = await res.json();
       if (Array.isArray(data)) {
         setDb(data);
@@ -1766,8 +1786,7 @@ function MasterDBView() {
       const res = await fetch('/api/admin/import-participants', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ADMIN_PIN}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           eventId: selectedEventId,
@@ -1811,7 +1830,7 @@ function MasterDBView() {
     try {
       const res = await fetch('/api/admin/delete-master', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ADMIN_PIN}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ playerId: id })
       });
       const data = await res.json();
@@ -2174,9 +2193,6 @@ function GalleryView() {
             if (fileToUpload.size <= 4.5 * 1024 * 1024) {
               const uploadRes = await fetch(`/api/upload?filename=${encodeURIComponent(safeName)}`, {
                 method: 'POST',
-                headers: {
-                  'Authorization': `Bearer ${ADMIN_PIN}`
-                },
                 body: fileToUpload
               });
 
@@ -2211,8 +2227,7 @@ function GalleryView() {
           const galRes = await fetch('/api/gallery', {
             method: 'POST',
             headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${ADMIN_PIN}`
+              'Content-Type': 'application/json'
             },
             body: JSON.stringify({
               url: uploadedUrl,
@@ -2252,8 +2267,7 @@ function GalleryView() {
         const galRes = await fetch('/api/gallery', {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${ADMIN_PIN}`
+            'Content-Type': 'application/json'
           },
           body: JSON.stringify({
             url: url.trim(),
@@ -2283,10 +2297,7 @@ function GalleryView() {
     if (!window.confirm("Are you sure you want to delete this media?")) return;
     try {
       await fetch(`/api/gallery?id=${id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${ADMIN_PIN}`
-        }
+        method: 'DELETE'
       });
       fetchItems();
     } catch (err) {
@@ -2310,7 +2321,6 @@ function GalleryView() {
       await fetch('/api/gallery/reorder', {
         method: 'PUT',
         headers: {
-          'Authorization': `Bearer ${ADMIN_PIN}`,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({ orderedIds: newItems.map(i => i.id) })
@@ -2621,8 +2631,7 @@ function FeedbackView() {
       const res = await fetch('/api/feedback/settings', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ADMIN_PIN}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           settings: {
@@ -2649,7 +2658,7 @@ function FeedbackView() {
     const fetchData = async () => {
       try {
         const [fbRes, evRes] = await Promise.all([
-          fetch(`/api/feedback?t=${Date.now()}`, { headers: { 'Authorization': `Bearer ${ADMIN_PIN}` } }),
+          fetch(`/api/feedback?t=${Date.now()}`),
           fetch('/api/events')
         ]);
         
@@ -2676,8 +2685,7 @@ function FeedbackView() {
     if (!confirm('Are you sure you want to delete this feedback?')) return;
     try {
       const res = await fetch(`/api/feedback?id=${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${ADMIN_PIN}` }
+        method: 'DELETE'
       });
       if (res.ok) {
         setFeedbacks(prev => prev.filter(f => f.id !== id));

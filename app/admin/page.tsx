@@ -1128,6 +1128,7 @@ function EventsView() {
     "Olympus Arena Thammanam": { price: 400, courts: 4 },
     "Fitness Soul Kakkanad": { price: 340, courts: 4 },
     "United Sports Center, Kakkanad": { price: 350, courts: 4 },
+    "Tiger Sports Center, Kakkanad": { price: 350, courts: 4 },
     "Smash Arena, Kathrikadavu": { price: 350, courts: 4 },
     "Smash Arena": { price: 350, courts: 4 },
     "Feather Touch, Kathrikadavu": { price: 350, courts: 4 },
@@ -1394,6 +1395,7 @@ function EventsView() {
                 <option value="Olympus Arena Thammanam">Olympus Arena Thammanam</option>
                 <option value="Fitness Soul Kakkanad">Fitness Soul Kakkanad</option>
                 <option value="United Sports Center, Kakkanad">United Sports Center, Kakkanad</option>
+                <option value="Tiger Sports Center, Kakkanad">Tiger Sports Center, Kakkanad</option>
                 <option value="Smash Arena, Kathrikadavu">Smash Arena, Kathrikadavu</option>
                 <option value="Feather Touch, Kathrikadavu">Feather Touch, Kathrikadavu</option>
               </select>

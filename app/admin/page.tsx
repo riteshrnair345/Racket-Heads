@@ -1113,7 +1113,9 @@ function EventsView() {
   const [name, setName] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
+  const [customTime, setCustomTime] = useState("");
   const [venue, setVenue] = useState("");
+  const [customVenue, setCustomVenue] = useState("");
   const [requiresPayment, setRequiresPayment] = useState(true);
   const [amount, setAmount] = useState(150);
   const [limit, setLimit] = useState(28);
@@ -1172,6 +1174,13 @@ function EventsView() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const finalTime = time === "__custom__" ? customTime.trim() : time;
+    const finalVenue = venue === "__custom__" ? customVenue.trim() : venue;
+    if (!finalTime || !finalVenue) {
+      alert("Please enter both a valid time and venue.");
+      return;
+    }
+
     setCreating(true);
     try {
       const res = await fetch('/api/events', {
@@ -1179,13 +1188,15 @@ function EventsView() {
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ name, date, time, venue, requiresPayment, amount, participantLimit: limit, waitlistThreshold: eventType === 'doubles' ? 0 : waitlistThreshold, eventType, isActive: true })
+        body: JSON.stringify({ name, date, time: finalTime, venue: finalVenue, requiresPayment, amount, participantLimit: limit, waitlistThreshold: eventType === 'doubles' ? 0 : waitlistThreshold, eventType, isActive: true })
       });
       if (res.ok) {
         setName("");
         setDate("");
         setTime("");
+        setCustomTime("");
         setVenue("");
+        setCustomVenue("");
         setRequiresPayment(true);
         setAmount(150);
         setLimit(28);
@@ -1376,7 +1387,18 @@ function EventsView() {
                   <option value="8:00 PM - 10:00 PM">8:00 PM - 10:00 PM</option>
                   <option value="9:00 PM - 10:00 PM">9:00 PM - 10:00 PM</option>
                   <option value="9:00 PM - 11:00 PM">9:00 PM - 11:00 PM</option>
+                  <option value="__custom__">+ Custom Time...</option>
                 </select>
+                {time === "__custom__" && (
+                  <input
+                    required
+                    type="text"
+                    value={customTime}
+                    onChange={e => setCustomTime(e.target.value)}
+                    placeholder="e.g. 4:30 PM - 6:30 PM"
+                    className="mt-2 w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-brand-purple/30 rounded-xl px-3 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all"
+                  />
+                )}
               </div>
             </div>
 
@@ -1399,7 +1421,18 @@ function EventsView() {
                 <option value="Tiger Sports Center, Kakkanad">Tiger Sports Center, Kakkanad</option>
                 <option value="Smash Arena, Kathrikadavu">Smash Arena, Kathrikadavu</option>
                 <option value="Feather Touch, Kathrikadavu">Feather Touch, Kathrikadavu</option>
+                <option value="__custom__">+ Custom Venue Location...</option>
               </select>
+              {venue === "__custom__" && (
+                <input
+                  required
+                  type="text"
+                  value={customVenue}
+                  onChange={e => setCustomVenue(e.target.value)}
+                  placeholder="e.g. XYZ Sports Arena, Edappally"
+                  className="mt-2 w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-brand-purple/30 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all"
+                />
+              )}
               {selectedVenueData && (
                 <p className="text-[11px] text-slate-500 font-medium mt-1">
                   {selectedVenueData.courts} courts • Standard rate: ₹{selectedVenueData.price}

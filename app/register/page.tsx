@@ -1,33 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { 
-  Loader2, 
-  CheckCircle, 
-  Sparkles, 
-  Smile, 
-  Trophy, 
-  Clock, 
-  Zap, 
-  Phone, 
-  Mail, 
-  User, 
-  Users, 
-  CreditCard, 
-  ArrowLeft, 
-  Calendar, 
-  MapPin, 
-  ShieldCheck, 
-  Check, 
-  MessageCircle, 
-  ExternalLink,
-  Flame,
-  AlertTriangle
-} from 'lucide-react';
+import { Calendar, Clock, MapPin } from 'lucide-react';
 import Script from 'next/script';
-import Link from 'next/link';
-import Navbar from '@/components/Navbar';
-import Footer from '@/components/Footer';
+import RHShell from '@/components/rh/Shell';
+import { checkName, checkEmail, checkPhone, checkAge } from '@/lib/validate';
+import { sessionPhase } from '@/lib/sessionTime';
+import { checkEmailDeliverable } from '@/lib/emailCheck';
 
 type EventStatus = {
   id: string;
@@ -121,22 +100,65 @@ export default function Register() {
   const [isCheckingStatus, setIsCheckingStatus] = useState(true);
   const [activeEvents, setActiveEvents] = useState<EventStatus[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string>('');
+  // an upcoming session whose registration the admin has closed (shown instead of "No Active Sessions")
+  const [closedUpcoming, setClosedUpcoming] = useState<{ name?: string; date?: string; time?: string; venue?: string; live?: boolean } | null>(null);
+
+  // Field checks: message per field, shown under the field
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const FIELD_CHECKS: Record<string, (v: string) => string> = { name: checkName, email: checkEmail, phone: checkPhone, age: checkAge };
+  const checkField = (name: string, value: string) => {
+    const msg = FIELD_CHECKS[name] ? FIELD_CHECKS[name](value) : (value ? '' : 'Please choose an option.');
+    setFieldErrors(prev => ({ ...prev, [name]: msg }));
+    return msg;
+  };
+  // Deeper email check (typos, temporary inboxes, domains that can't receive mail) so QR passes arrive
+  const [emailIssue, setEmailIssue] = useState<{ error: string; suggestion: string | null; hard: boolean } | null>(null);
+  const [emailKept, setEmailKept] = useState('');   // the address the player confirmed is right ("Keep mine")
+  const [emailChecking, setEmailChecking] = useState(false);
+  const runEmailCheck = async (value: string) => {
+    if (checkEmail(value)) return null;               // format problems are shown by the normal check
+    setEmailChecking(true);
+    try {
+      const r = await checkEmailDeliverable(value);
+      const issue = r.error && !(r.hard === false && emailKept === value.trim()) ? r : null;
+      setEmailIssue(issue);
+      return issue;
+    } finally { setEmailChecking(false); }
+  };
+  const useSuggestedEmail = (suggestion: string) => {
+    const newFormData = { ...formData, email: suggestion };
+    setFormData(newFormData);
+    localStorage.setItem('rhk_register_draft', JSON.stringify(newFormData));
+    setEmailIssue(null);
+    setFieldErrors(prev => ({ ...prev, email: '' }));
+  };
+
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const v = e.target.value.trim();
+    // only nag once something has been typed; empty fields are flagged when the form is sent
+    if (v && v !== '+91') checkField(e.target.name, e.target.value);
+    if (e.target.name === 'email' && v && !checkEmail(v)) runEmailCheck(v);
+  };
+  const fieldError = (name: string) => fieldErrors[name] ? <span className="reg-field-err" id={`err-${name}`} role="alert">{fieldErrors[name]}</span> : null;
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    if (e.target.name === 'email' && emailIssue) setEmailIssue(null);
+    if (fieldErrors[e.target.name]) checkField(e.target.name, e.target.value);
     const newFormData = { ...formData, [e.target.name]: e.target.value };
     setFormData(newFormData);
-    localStorage.setItem('twb_register_draft', JSON.stringify(newFormData));
+    localStorage.setItem('rhk_register_draft', JSON.stringify(newFormData));
   };
 
   const handleSelect = (name: string, value: string) => {
+    if (fieldErrors[name]) setFieldErrors(prev => ({ ...prev, [name]: '' }));
     const newFormData = { ...formData, [name]: value };
     setFormData(newFormData);
-    localStorage.setItem('twb_register_draft', JSON.stringify(newFormData));
+    localStorage.setItem('rhk_register_draft', JSON.stringify(newFormData));
   };
 
   useEffect(() => {
     // 1. Fetch Draft Data
-    const draft = localStorage.getItem('twb_register_draft');
+    const draft = localStorage.getItem('rhk_register_draft');
     if (draft) {
       try {
         const parsed = JSON.parse(draft);
@@ -161,9 +183,28 @@ export default function Register() {
         const res = await fetch('/api/registration-status');
         const data = await res.json();
         if (data.success && data.events) {
-          setActiveEvents(data.events);
-          if (data.events.length === 1) {
-            setSelectedEventId(data.events[0].id);
+          // Only sessions that haven't started yet can be booked (a session in progress or over is not offered)
+          const bookable: EventStatus[] = data.events.filter((ev: EventStatus) => sessionPhase(ev.date, ev.time) === 'upcoming');
+          setActiveEvents(bookable);
+          // "Book this session" on the home page links here with ?event=<id>: open that session directly
+          const wanted = new URLSearchParams(window.location.search).get('event');
+          const match = wanted ? bookable.find((ev: EventStatus) => ev.id === wanted && !(ev.eventType === 'doubles' && ev.isFull)) : null;
+          if (match) {
+            setSelectedEventId(match.id);
+          } else if (bookable.length === 1) {
+            setSelectedEventId(bookable[0].id);
+          }
+          // Nothing bookable: if a session is on right now or still coming up, say so (so it doesn't look cancelled)
+          if (bookable.length === 0) {
+            try {
+              const all = await (await fetch('/api/events')).json();
+              const soon = (all?.events || [])
+                .filter((ev: any) => ev && ev.date && ['upcoming', 'live'].includes(sessionPhase(ev.date, ev.time)))
+                .filter((ev: any) => !ev.isActive || sessionPhase(ev.date, ev.time) === 'live')
+                .sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)));
+              const pick = soon.find((ev: any) => ev.id === wanted) || soon.find((ev: any) => sessionPhase(ev.date, ev.time) === 'live') || soon[0] || null;
+              setClosedUpcoming(pick ? { ...pick, live: sessionPhase(pick.date, pick.time) === 'live' } : null);
+            } catch { /* keep the plain "no sessions" message */ }
           }
         }
       } catch (err) {
@@ -186,14 +227,30 @@ export default function Register() {
     const selectedEvent = activeEvents.find(event => event.id === selectedEventId);
     const isDoubles = selectedEvent?.eventType === 'doubles';
 
-    // Validation
-    if (!formData.name || !formData.email || !formData.phone || !formData.age) {
-      setError("Please fill out all required fields before continuing.");
+    // Validation: check every field and show each problem under its field
+    const fields = ['name', 'email', 'phone', 'age', ...(isDoubles ? [] : ['proficiency', 'duration', 'heardFrom'])];
+    const errs: Record<string, string> = {};
+    fields.forEach(f => {
+      const v = String((formData as any)[f] ?? '');
+      errs[f] = FIELD_CHECKS[f] ? FIELD_CHECKS[f](v) : (v ? '' : 'Please choose an option.');
+    });
+    setFieldErrors(errs);
+    const firstBad = fields.find(f => errs[f]);
+    if (firstBad) {
+      setError("Please check the highlighted fields before continuing.");
+      const el = document.getElementById(`reg-${firstBad}`) || document.getElementById(`grp-${firstBad}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) el.focus({ preventScroll: true });
       return;
     }
 
-    if (!isDoubles && (!formData.proficiency || !formData.duration || !formData.heardFrom)) {
-      setError("Please fill out all required fields before continuing.");
+    // Make sure the QR pass can actually be delivered to this email
+    const emailProblem = await runEmailCheck(formData.email);
+    if (emailProblem) {
+      setError("Please check your email address so your QR pass reaches you.");
+      const el = document.getElementById('reg-email');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      (el as HTMLInputElement | null)?.focus({ preventScroll: true });
       return;
     }
 
@@ -201,7 +258,7 @@ export default function Register() {
     setError(null);
 
     // Save draft so the user doesn't lose their data if they come back
-    localStorage.setItem('twb_register_draft', JSON.stringify(formData));
+    localStorage.setItem('rhk_register_draft', JSON.stringify(formData));
 
     try {
       if (selectedEvent?.eventType === 'doubles' && selectedEvent?.isFull) {
@@ -340,801 +397,365 @@ export default function Register() {
     return hrs === 1 ? '1 hr' : `${hrs} hrs`;
   };
 
+  const WA_PATH = "M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z";
+
+  // Page frame in the new RacketHeads design: navbar, dark header that fades into cream, footer
+  const frame = (body: React.ReactNode) => (
+    <RHShell page="book">
+      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+      {/* the email check looks up the email's domain here; connecting early makes the first check quick */}
+      <link rel="preconnect" href="https://cloudflare-dns.com" crossOrigin="anonymous" />
+      <section className="page-hero legal-hero book-hero" id="hero">
+        <div className="page-hero__inner">
+          <h1>Register</h1>
+          <p className="kicker kicker--light">Secure your spot on court.</p>
+        </div>
+      </section>
+      <section className="section legal legal--light legal--first legal--solo booking">
+        <div className="reg">{body}</div>
+      </section>
+    </RHShell>
+  );
+
+  const essentials = (
+    <div className="reg-card">
+      <span className="reg-tag">Courtside essentials</span>
+      <ul className="reg-list">
+        <li><b>Non-marking shoes:</b> mandatory for all indoor courts.</li>
+        <li><b>Your racket:</b> bring your racket (spares available if requested).</li>
+        <li><b>Hydration:</b> water bottle recommended.</li>
+      </ul>
+    </div>
+  );
+
+  const help = (
+    <div className="reg-card reg-help">
+      <p><b>Have questions?</b>Chat with our organisers</p>
+      <a className="reg-wa" href="https://wa.me/919037498391" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={WA_PATH} /></svg>WhatsApp
+      </a>
+    </div>
+  );
+
   // Ticket Confirmation View
   if (ticketData) {
-    return (
-      <div className="min-h-screen bg-[#fafaf6] text-brand-purple flex flex-col selection:bg-brand-pink/20 relative">
-        <Navbar />
-
-        <div className="flex-grow flex items-center justify-center p-4 sm:p-8 relative">
-          <div className="fixed inset-0 bg-[url('/badminton-bg.png')] bg-cover bg-center bg-no-repeat opacity-[0.04] pointer-events-none mix-blend-multiply" />
-          <div className="fixed top-[-10%] right-[-5%] w-[500px] h-[500px] rounded-full bg-yellow-400/[0.18] blur-[140px] pointer-events-none" />
-          <div className="fixed bottom-[-10%] left-[-5%] w-[600px] h-[600px] rounded-full bg-brand-pink/[0.08] blur-[140px] pointer-events-none" />
-
-          <div className="max-w-lg w-full bg-white/95 backdrop-blur-2xl border border-slate-200/90 rounded-[2.5rem] p-7 sm:p-10 text-center space-y-6 shadow-[0_20px_60px_rgba(46,16,101,0.08)] relative z-10 overflow-hidden">
-            <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-brand-purple via-brand-pink to-amber-500" />
-
-            <div className="mx-auto w-20 h-20 bg-emerald-50 rounded-2xl flex items-center justify-center mb-2 shadow-sm border border-emerald-100">
-              <CheckCircle className="w-10 h-10 text-emerald-500" />
-            </div>
-            
-            <div>
-              <span className="text-[11px] uppercase font-black tracking-widest text-emerald-600 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-100 inline-block mb-3">
-                {ticketData.isWaitlisted ? 'Waitlist Confirmed' : 'Registration Complete'}
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight mb-2 text-brand-purple">
-                {ticketData.isWaitlisted ? `You're on the Waitlist, ${ticketData.name}!` : `You're In, ${ticketData.name}! 🎉`}
-              </h1>
-              <p className="text-brand-purple/70 text-sm font-medium mb-4">
-                {ticketData.isWaitlisted ? "The event is currently full, but we've reserved your spot in line." : "We've locked in your spot for the upcoming session!"}
-              </p>
-              
-              {/* Status Pass Box */}
-              <div className={`border rounded-2xl p-4 text-left mb-4 ${ticketData.isWaitlisted ? 'bg-amber-50/80 border-amber-200/80' : 'bg-emerald-50/80 border-emerald-200/80'}`}>
-                <h2 className={`${ticketData.isWaitlisted ? 'text-amber-800' : 'text-emerald-800'} text-xs font-black uppercase tracking-wider mb-1.5 flex items-center gap-1.5`}>
-                  <span>{ticketData.isWaitlisted ? '⏳ Waitlist Details' : (ticketData.isDoubles ? '✅ Confirmation Sent' : '🎟️ Digital Entry Pass')}</span>
-                </h2>
-                <p className={`${ticketData.isWaitlisted ? 'text-amber-900' : 'text-emerald-900'} text-xs sm:text-sm font-medium leading-relaxed`}>
-                  {ticketData.isWaitlisted 
-                    ? "We've emailed your waitlist confirmation. If a slot opens up, we will contact you immediately to upgrade your ticket!"
-                    : (ticketData.isDoubles ? "We've emailed your confirmation. Please check your inbox for more details!" : "We've emailed your digital pass with a QR code. Please have it ready on your phone at the check-in desk!")}
-                </p>
+    return frame(
+      <div className="reg-card reg-center reg-done">
+        <span className="reg-tag">{ticketData.isWaitlisted ? 'Waitlist confirmed' : 'Registration complete'}</span>
+        <h1>{ticketData.isWaitlisted ? `You're on the waitlist, ${ticketData.name}` : `You're in, ${ticketData.name}`}</h1>
+        <p className="reg-sub">
+          {ticketData.isWaitlisted ? "The event is currently full, but we've reserved your spot in line." : "We've locked in your spot for the upcoming session!"}
+        </p>
+        <div className={`reg-box ${ticketData.isWaitlisted ? 'reg-box--wait' : 'reg-box--ok'}`}>
+          <b>{ticketData.isWaitlisted ? 'Waitlist details' : (ticketData.isDoubles ? 'Confirmation sent' : 'Digital entry pass')}</b>
+          {ticketData.isWaitlisted
+            ? "We've emailed your waitlist confirmation. If a slot opens up, we will contact you immediately to upgrade your ticket!"
+            : (ticketData.isDoubles ? "We've emailed your confirmation. Please check your inbox for more details!" : "We've emailed your digital pass with a QR code. Please have it ready on your phone at the check-in desk!")}
+        </div>
+        <div className="reg-box reg-box--mail">
+          <b>Inbox check</b>
+          Please check your <strong>Spam or Junk folder</strong>{' '}if the email doesn&apos;t appear in your Primary inbox within a few minutes.
+        </div>
+        <div className="reg-box reg-box--info">
+          <p><strong>Cancellation policy:</strong> Refunds are processed if cancelled at least <strong>24 hours</strong> before the scheduled session.</p>
+          <div style={{ marginTop: 10 }}>
+            <p style={{ marginBottom: 6 }}><strong>Questions? Reach out to us:</strong></p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: 16, height: 16, fill: '#16a34a', flexShrink: 0 }}>
+                  <path d={WA_PATH} />
+                </svg>
+                <a href="https://wa.me/919037498391" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', fontWeight: 600 }}>+91 90374 98391</a>
+                <span>·</span>
+                <a href="https://wa.me/919745477798" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', fontWeight: 600 }}>+91 97454 77798</a>
               </div>
-
-              {/* Spam Folder Notice */}
-              <div className="bg-rose-50/80 border border-rose-100 rounded-2xl p-3.5 text-left mb-4">
-                <p className="text-rose-600 text-[11px] font-extrabold uppercase tracking-wider mb-0.5">Inbox Check</p>
-                <p className="text-rose-800 text-xs font-medium leading-snug">
-                  Please check your <strong className="font-extrabold">Spam or Junk folder</strong> if the email doesn't appear in your Primary inbox within a few minutes.
-                </p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: 16, height: 16, fill: 'none', stroke: '#E1306C', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', flexShrink: 0 }}>
+                  <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                  <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                </svg>
+                <a href="https://www.instagram.com/racketheadskochi__/" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', fontWeight: 600 }}>@racketheadskochi__</a>
               </div>
-              
-              {/* Policy & WhatsApp Card */}
-              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-left text-xs font-medium space-y-2">
-                <p className="text-brand-purple/80 leading-relaxed">
-                  <span className="font-bold text-brand-purple">Cancellation Policy:</span> Refunds are processed if cancelled at least <strong>24 hours</strong> before the scheduled session.
-                </p>
-                <div className="pt-2 border-t border-slate-200 flex flex-col gap-1 text-emerald-700">
-                  <span className="font-bold text-brand-purple">Questions? WhatsApp our hosts:</span>
-                  <div className="flex gap-3 font-semibold">
-                    <a href="https://wa.me/919037498391" className="hover:underline" target="_blank" rel="noopener noreferrer">+91 90374 98391</a>
-                    <span>•</span>
-                    <a href="https://wa.me/919745477798" className="hover:underline" target="_blank" rel="noopener noreferrer">+91 97454 77798</a>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-2">
-              <button
-                onClick={() => {
-                  setTicketData(null);
-                  const blankForm = { name: '', email: '', phone: '+91 ', age: '', proficiency: '', duration: '', shoes: '', heardFrom: '' };
-                  setFormData(blankForm);
-                  localStorage.removeItem('twb_register_draft');
-                }}
-                className="w-full bg-brand-purple hover:bg-[#1e0944] text-white font-bold py-3.5 rounded-2xl transition-all shadow-sm text-sm"
-              >
-                Register Another Player
-              </button>
-              <Link href="/" className="block text-center text-xs font-bold text-brand-purple/60 hover:text-brand-purple py-2">
-                Return to Homepage
-              </Link>
             </div>
           </div>
         </div>
-
-        <Footer />
+        <button
+          className="reg-btn"
+          onClick={() => {
+            setTicketData(null);
+            const blankForm = { name: '', email: '', phone: '+91 ', age: '', proficiency: '', duration: '', shoes: '', heardFrom: '' };
+            setFormData(blankForm);
+            localStorage.removeItem('rhk_register_draft');
+          }}
+        >
+          Register another player
+        </button>
+        <a className="reg-btn reg-btn--ghost" href="/" style={{ marginTop: 10 }}>Return to Homepage</a>
       </div>
     );
   }
 
   // Checking Status Loader
   if (isCheckingStatus) {
-    return (
-      <div className="min-h-screen bg-[#fafaf6] flex flex-col items-center justify-center p-4 text-brand-purple">
-        <Loader2 className="w-12 h-12 text-brand-purple animate-spin mb-4" />
-        <span className="text-sm font-bold">Checking event slots...</span>
+    return frame(
+      <div className="reg-card reg-center">
+        <div className="reg-loading"><span className="reg-spin" />Checking event slots...</div>
       </div>
     );
   }
 
   // Empty State
   if (activeEvents.length === 0) {
-    return (
-      <div className="min-h-screen bg-[#fafaf6] text-brand-purple flex flex-col selection:bg-brand-pink/20 relative">
-        <Navbar />
-
-        <div className="flex-grow flex items-center justify-center p-4 sm:p-8 relative">
-          <div className="fixed inset-0 bg-[url('/badminton-bg.png')] bg-cover bg-center bg-no-repeat opacity-[0.04] pointer-events-none mix-blend-multiply" />
-          
-          <div className="max-w-md w-full bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-[2.5rem] p-8 sm:p-10 text-center space-y-6 shadow-[0_20px_50px_rgba(46,16,101,0.06)] relative z-10">
-            <div className="mx-auto w-20 h-20 bg-amber-50 rounded-2xl flex items-center justify-center mb-2 shadow-sm border border-amber-100">
-              <Calendar className="w-10 h-10 text-amber-500" />
-            </div>
-            
-            <div>
-              <span className="text-[11px] uppercase font-bold tracking-widest text-amber-600 px-3 py-1 rounded-full bg-amber-50 border border-amber-100 inline-block mb-3">
-                Registration Paused
-              </span>
-              <h1 className="text-3xl font-black tracking-tight mb-2 text-brand-purple">
-                No Active Sessions
-              </h1>
-              <p className="text-brand-purple/70 text-sm font-medium">
-                There are currently no events open for registration right now.
+    return frame(
+      <div className="book">
+        <div className="book__copy">
+          {closedUpcoming?.live ? (
+            <>
+              <p className="book__tag book__tag--paused">Happening now</p>
+              <h2>Session in progress.</h2>
+              <p className="book__text">
+                <strong>{closedUpcoming.name || "Today's session"}</strong> is on right now
+                {closedUpcoming.venue ? ` at ${closedUpcoming.venue}` : ''}{closedUpcoming.time ? ` (${closedUpcoming.time})` : ''}. Booking has closed for this one.
               </p>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center">
-              <p className="text-brand-purple text-sm font-medium leading-relaxed">
-                New weekend slots open mid-week! Join our WhatsApp broadcast to receive instant priority alerts.
+              <p className="book__text">Join our WhatsApp broadcast to hear first when the next slots open.</p>
+            </>
+          ) : closedUpcoming ? (
+            <>
+              <p className="book__tag book__tag--paused">Registration closed</p>
+              <h2>Registration closed.</h2>
+              <p className="book__text">
+                Registration for <strong>{closedUpcoming.name || 'the next session'}</strong> on{' '}
+                <strong>{[formatDate(closedUpcoming.date || ''), closedUpcoming.time].filter(Boolean).join(', ')}</strong>
+                {closedUpcoming.venue ? ` at ${closedUpcoming.venue}` : ''} has closed. The session is still on. See you on court!
               </p>
-            </div>
-
-            <div className="pt-2 space-y-3">
-              <a
-                href="https://chat.whatsapp.com/FboiKzrHqxU2E07rWwstnz"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-2xl transition-all shadow-sm text-sm"
-              >
-                Join WhatsApp Broadcast
-              </a>
-              <Link href="/" className="block">
-                <button className="w-full bg-white hover:bg-slate-50 text-brand-purple font-bold py-3.5 rounded-2xl border border-slate-200 transition-all text-sm">
-                  Return to Homepage
-                </button>
-              </Link>
-            </div>
+              <p className="book__text">Missed this one? Join our WhatsApp broadcast to hear first when the next slots open.</p>
+            </>
+          ) : (
+            <>
+              <p className="book__tag book__tag--paused">Registration paused</p>
+              <h2>No Active Sessions</h2>
+              <p className="book__text">There are currently no events open for registration right now.</p>
+              <p className="book__text">New weekend slots open mid-week! Join our WhatsApp broadcast to receive instant priority alerts.</p>
+            </>
+          )}
+          <div className="booking__ctas">
+            <a className="book__btn book__btn--wa" href="https://chat.whatsapp.com/FboiKzrHqxU2E07rWwstnz" target="_blank" rel="noopener noreferrer">
+              <span className="soc soc--wa btn-soc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={WA_PATH} /></svg></span>Join WhatsApp broadcast
+            </a>
+            <a className="book__btn book__btn--ghost" href="/">Return to Homepage</a>
           </div>
         </div>
-
-        <Footer />
+        <div className="book__art" aria-hidden="true">
+          <img className="book__shuttles" src="/assets/shuttles.png" alt="" width={900} height={639} />
+        </div>
       </div>
     );
   }
 
   const selectedEvent = activeEvents.find(e => e.id === selectedEventId);
 
-  return (
-    <div className="min-h-screen bg-[#fafaf6] text-brand-purple flex flex-col selection:bg-brand-pink/20 relative">
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
-      
-      {/* Ambient background glows & subtle court lines */}
-      <div className="fixed inset-0 bg-[url('/badminton-bg.png')] bg-cover bg-center bg-no-repeat opacity-[0.04] pointer-events-none mix-blend-multiply" />
-      <div className="fixed top-[-6%] left-[10%] w-[500px] h-[500px] rounded-full bg-yellow-400/[0.18] blur-[140px] pointer-events-none" />
-      <div className="fixed top-[22%] right-[-5%] w-[450px] h-[450px] rounded-full bg-brand-pink/[0.08] blur-[140px] pointer-events-none" />
-      <div className="fixed bottom-[-10%] left-[-5%] w-[600px] h-[600px] rounded-full bg-brand-purple/[0.05] blur-[150px] pointer-events-none" />
+  const eventCard = (event: EventStatus, doubles: boolean) => (
+    <button
+      key={event.id}
+      type="button"
+      className="reg-card reg-event"
+      disabled={doubles && event.isFull}
+      onClick={() => { if (!(doubles && event.isFull)) setSelectedEventId(event.id); }}
+    >
+      <b>{event.name}</b>
+      <span>{formatDate(event.date)}{event.time ? ` · ${event.time}` : ''}</span>
+      {event.venue && <span>{event.venue}</span>}
+      <div className="reg-event__foot">
+        <span>{doubles ? (event.isFull ? 'Session full' : 'Slots available') : (event.isFull ? 'Waitlist open' : 'Slots available')}</span>
+        <span>{doubles && event.isFull ? 'Registrations closed' : 'Select session'}</span>
+      </div>
+    </button>
+  );
 
-      {/* Global Navbar */}
-      <Navbar />
-
-      <main className="flex-grow flex flex-col items-center relative z-10 w-full pb-16">
-        
-        {/* Top Header Bar */}
-        <div className="max-w-6xl mx-auto px-4 w-full pt-4 sm:pt-6 flex items-center justify-between">
-          <Link 
-            href="/" 
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-brand-purple/75 hover:text-brand-purple bg-white/80 hover:bg-white px-3.5 py-1.5 rounded-full border border-slate-200/80 shadow-sm transition-all hover:-translate-x-0.5"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Home</span>
-          </Link>
-          <div className="flex items-center gap-2 text-xs font-bold text-brand-purple/70 bg-white/80 px-3 py-1 rounded-full border border-slate-200/80 shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Registration Live</span>
-          </div>
+  return frame(
+    <>
+      {/* Event Selection Screen (when multiple active events exist and none selected) */}
+      {activeEvents.length > 1 && !selectedEventId && (
+        <div>
+          <h2 className="reg-h">Select a session</h2>
+          <p className="reg-sub">Pick the session that fits your weekend schedule.</p>
+          {activeEvents.filter(e => e.eventType === 'doubles').length > 0 && (
+            <div className="reg-group">
+              <h3>Doubles match-up sessions</h3>
+              <div className="reg-events">{activeEvents.filter(e => e.eventType === 'doubles').map(e => eventCard(e, true))}</div>
+            </div>
+          )}
+          {activeEvents.filter(e => e.eventType !== 'doubles').length > 0 && (
+            <div className="reg-group">
+              <h3>Community events</h3>
+              <div className="reg-events">{activeEvents.filter(e => e.eventType !== 'doubles').map(e => eventCard(e, false))}</div>
+            </div>
+          )}
         </div>
+      )}
 
-        {/* Compact, Clean Page Title Header (Immediate focus on booking!) */}
-        <section className="max-w-6xl mx-auto px-4 w-full pt-4 sm:pt-6 pb-4 sm:pb-6 text-center sm:text-left">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <span className="text-[11px] uppercase font-black tracking-widest text-brand-pink px-2.5 py-0.5 rounded-full bg-brand-pink/10 border border-brand-pink/20 inline-block mb-1.5">
-                Weekend Matchup
-              </span>
-              <h1 className="text-2xl sm:text-4xl font-black text-brand-purple tracking-tight">
-                Secure Your Spot <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-purple via-brand-pink to-amber-500">on Court</span>
-              </h1>
-              <p className="text-brand-purple/70 text-xs sm:text-sm font-medium mt-1">
-                Fill in your details below to lock in your spot for this weekend's session.
-              </p>
-            </div>
-            
-            {selectedEvent && (
-              <div className="hidden sm:flex items-center gap-2.5 bg-white/90 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-slate-200/90 shadow-sm shrink-0">
-                <img src="/logo.jpg" alt="RacketHeads Kochi Logo" className="w-9 h-9 rounded-xl object-cover shadow-sm border border-slate-200" />
-                <div className="text-left">
-                  <p className="text-xs font-black text-brand-purple">{selectedEvent.name}</p>
-                  <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3 text-emerald-500" /> Slots Open
-                  </p>
-                </div>
+      {selectedEventId && selectedEvent && (
+        <div className="reg-grid">
+          {/* Left: selected session + essentials */}
+          <aside className="reg-aside">
+            <div className="reg-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                <span className="reg-tag">Selected session</span>
+                {activeEvents.length > 1 && (
+                  <button type="button" className="reg-link-btn" onClick={() => setSelectedEventId('')}>Change session</button>
+                )}
               </div>
-            )}
-          </div>
-        </section>
-
-        {/* Event Selection Screen (when multiple active events exist and none selected) */}
-        {activeEvents.length > 1 && !selectedEventId && (
-          <section className="max-w-6xl mx-auto px-4 w-full py-6 animate-in fade-in slide-in-from-bottom-4">
-            <div className="text-center mb-6">
-              <h2 className="text-2xl sm:text-3xl font-black text-brand-purple mb-2">Select a Session to Register</h2>
-              <p className="text-brand-purple/70 text-sm font-medium">Pick the session that fits your weekend schedule.</p>
-            </div>
-
-            {/* Doubles Match-up Sessions */}
-            {activeEvents.filter(e => e.eventType === 'doubles').length > 0 && (
-              <div className="mb-8">
-                <h3 className="text-base sm:text-lg font-black text-brand-purple mb-4 flex items-center gap-2">
-                  <Trophy className="w-5 h-5 text-brand-pink" /> 
-                  <span>Doubles Match-up Sessions</span>
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {activeEvents.filter(e => e.eventType === 'doubles').map(event => (
-                    <div 
-                      key={event.id}
-                      onClick={() => {
-                        if (!event.isFull) setSelectedEventId(event.id);
-                      }}
-                      className={`bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-3xl p-6 shadow-sm transition-all group relative overflow-hidden ${
-                        event.isFull ? 'opacity-65 cursor-not-allowed bg-slate-50/80' : 'hover:shadow-xl hover:-translate-y-1 cursor-pointer'
-                      }`}
-                    >
-                      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-pink to-brand-yellow opacity-0 group-hover:opacity-100 transition-opacity" />
-                      <div className="relative z-10 flex flex-col h-full">
-                        <div className="font-extrabold text-brand-purple text-lg mb-2">{event.name}</div>
-                        <div className="flex items-center gap-2 text-brand-purple/80 text-sm mb-1.5 font-medium">
-                          <Calendar className="w-4 h-4 text-brand-pink" /> {formatDate(event.date)}
-                        </div>
-                        {event.time && (
-                          <div className="flex items-center gap-2 text-brand-purple/80 text-sm mb-3 font-medium">
-                            <Clock className="w-4 h-4 text-brand-pink" /> {event.time}
-                          </div>
-                        )}
-                        <div className="mt-auto pt-3 border-t border-slate-200/80 flex items-center justify-between">
-                          <span className={`text-xs font-bold ${event.isFull ? 'text-rose-600' : 'text-brand-purple/60'}`}>
-                            {event.isFull ? '🔴 Session Full' : 'Slots available'}
-                          </span>
-                          {!event.isFull ? (
-                            <span className="text-brand-pink font-black text-sm flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                              Select Session &rarr;
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 font-bold text-xs">
-                              Registrations Closed
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Community Events */}
-            {activeEvents.filter(e => e.eventType !== 'doubles').length > 0 && (
-              <div className="mb-8">
-                <h3 className="text-base sm:text-lg font-black text-brand-purple mb-4 flex items-center gap-2">
-                  <Users className="w-5 h-5 text-brand-pink" /> 
-                  <span>Community Events</span>
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {activeEvents.filter(e => e.eventType !== 'doubles').map(event => (
-                    <div 
-                      key={event.id}
-                      onClick={() => setSelectedEventId(event.id)}
-                      className="bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-3xl p-6 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer group relative overflow-hidden"
-                    >
-                      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-brand-purple to-brand-pink opacity-0 group-hover:opacity-100 transition-opacity" />
-                      <div className="relative z-10 flex flex-col h-full">
-                        <div className="font-extrabold text-brand-purple text-lg mb-2">{event.name}</div>
-                        <div className="flex items-center gap-2 text-brand-purple/80 text-sm mb-1.5 font-medium">
-                          <Calendar className="w-4 h-4 text-brand-pink" /> {formatDate(event.date)}
-                        </div>
-                        {event.time && (
-                          <div className="flex items-center gap-2 text-brand-purple/80 text-sm mb-3 font-medium">
-                            <Clock className="w-4 h-4 text-brand-pink" /> {event.time}
-                          </div>
-                        )}
-                        <div className="mt-auto pt-3 border-t border-slate-200/80 flex items-center justify-between">
-                          <span className="text-xs font-bold text-brand-purple/60">
-                            {event.isFull ? 'Waitlist open' : 'Slots available'}
-                          </span>
-                          <span className="text-brand-purple font-black text-sm flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                            Select Session &rarr;
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* PRIMARY FORM SECTION IS RIGHT AT THE TOP */}
-        {selectedEventId && selectedEvent && (
-          <section className="max-w-6xl mx-auto px-4 w-full grid grid-cols-1 lg:grid-cols-12 gap-8 pt-2">
-            
-            {/* Left Sidebar: Selected Session Details & Quick Checklist (4 cols on lg) */}
-            <div className="lg:col-span-4 space-y-5 order-1 lg:order-1">
-              
-              {/* Selected Session Card */}
-              <div className="bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-3xl p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] relative overflow-hidden">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[10px] uppercase font-black tracking-widest text-brand-pink px-2.5 py-1 rounded-full bg-brand-pink/10 border border-brand-pink/20">
-                    Selected Session
-                  </span>
-                  {activeEvents.length > 1 && (
-                    <button 
-                      onClick={() => setSelectedEventId('')}
-                      className="text-xs font-bold text-brand-purple/70 hover:text-brand-purple hover:underline"
-                    >
-                      Change Session
-                    </button>
-                  )}
-                </div>
-
-                <h2 className="text-xl font-black text-brand-purple mb-4">
-                  {selectedEvent.name}
-                </h2>
-
-                <div className="space-y-2.5 text-xs sm:text-sm font-semibold text-brand-purple/85 mb-5">
-                  <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200/70 p-3 rounded-2xl">
-                    <Calendar className="w-4 h-4 text-brand-pink shrink-0" />
-                    <span>{formatDate(selectedEvent.date)}</span>
-                  </div>
-                  
-                  {selectedEvent.time && (
-                    <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200/70 p-3 rounded-2xl">
-                      <Clock className="w-4 h-4 text-brand-pink shrink-0" />
-                      <span>{selectedEvent.time}</span>
-                    </div>
-                  )}
-
-                  {selectedEvent.venue && (
-                    <div className="flex items-start gap-2.5 bg-slate-50 border border-slate-200/70 p-3 rounded-2xl">
-                      <MapPin className="w-4 h-4 text-brand-pink shrink-0 mt-0.5" />
-                      <div>
-                        <p>{selectedEvent.venue}</p>
-                        <a 
-                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedEvent.venue)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs font-bold text-pink-600 hover:underline inline-flex items-center gap-1 mt-0.5"
-                        >
-                          <span>Open in Google Maps</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Session Fee Summary */}
-                <div className="bg-emerald-50 border border-emerald-200/80 rounded-2xl p-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-black text-emerald-800 uppercase tracking-wider">Session Pass</p>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-2xl font-black text-emerald-800">
-                      ₹{selectedEvent.amount ?? 150}
+              <h2>{selectedEvent.name}</h2>
+              <div className="reg-facts">
+                <div className="reg-fact"><Calendar /><span>{formatDate(selectedEvent.date)}</span></div>
+                {selectedEvent.time && <div className="reg-fact"><Clock /><span>{selectedEvent.time}</span></div>}
+                {selectedEvent.venue && (
+                  <div className="reg-fact">
+                    <MapPin />
+                    <span>
+                      {selectedEvent.venue}<br />
+                      <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedEvent.venue)}`} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
                     </span>
                   </div>
-                </div>
-              </div>
-
-              {/* Quick Courtside Checklist Card (desktop view) */}
-              <div className="hidden lg:block bg-amber-50/80 border border-amber-200/80 rounded-3xl p-5 shadow-sm">
-                <h3 className="text-sm font-black text-amber-950 mb-2.5 flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-amber-600" />
-                  <span>Courtside Essentials</span>
-                </h3>
-                <ul className="space-y-2 text-xs font-medium text-amber-900/90 leading-relaxed">
-                  <li className="flex items-center gap-2">
-                    <span className="text-amber-600 font-bold">•</span>
-                    <span><strong>Non-Marking Shoes:</strong> Mandatory for all indoor courts.</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="text-amber-600 font-bold">•</span>
-                    <span><strong>Your Racket:</strong> Bring your racket (spares available if requested).</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="text-amber-600 font-bold">•</span>
-                    <span><strong>Hydration:</strong> Water bottle recommended.</span>
-                  </li>
-                </ul>
-              </div>
-
-              {/* Host Support WhatsApp Card (desktop view) */}
-              <div className="hidden lg:flex bg-white/90 border border-slate-200/90 rounded-3xl p-4 text-xs text-brand-purple/80 items-center justify-between gap-3 shadow-sm">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
-                    <MessageCircle className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-brand-purple">Have questions?</p>
-                    <p className="text-slate-500 text-[11px]">Chat with our organizers</p>
-                  </div>
-                </div>
-                <a 
-                  href="https://wa.me/919037498391" 
-                  target="_blank" 
-                  rel="noopener noreferrer" 
-                  className="px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shrink-0 shadow-sm"
-                >
-                  WhatsApp
-                </a>
-              </div>
-
-            </div>
-
-            {/* Right: The Player Registration Form (8 cols on lg) */}
-            <div className="lg:col-span-8 order-2 lg:order-2">
-              <div className="bg-white/95 backdrop-blur-2xl border border-slate-200/90 rounded-[2.5rem] p-6 sm:p-9 shadow-[0_20px_50px_rgba(15,23,42,0.06)] relative">
-                
-                {/* Form Header */}
-                <div className="mb-7 pb-5 border-b border-slate-100 flex items-center justify-between">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="w-2.5 h-2.5 rounded-full bg-brand-pink" />
-                      <span className="text-[11px] uppercase font-black tracking-widest text-brand-pink">
-                        Step 1 of 1
-                      </span>
-                    </div>
-                    <h2 className="text-xl sm:text-2xl font-black text-brand-purple">
-                      Player Registration
-                    </h2>
-                  </div>
-                </div>
-
-                {error && (
-                  <div className="mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl text-sm font-semibold flex items-center gap-3 shadow-sm">
-                    <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
-                    <span>{error}</span>
-                  </div>
                 )}
-
-                <form onSubmit={handlePayment} className="space-y-6 sm:space-y-7">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-5">
-                    
-                    {/* 1. Full Name */}
-                    <div className="space-y-2 md:col-span-2">
-                      <label className="text-xs sm:text-sm font-bold text-brand-purple ml-1 flex items-center gap-2">
-                        <User className="w-4 h-4 text-brand-pink" /> 
-                        <span>Full Name</span> 
-                        <span className="text-brand-pink">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        name="name"
-                        required
-                        value={formData.name}
-                        onChange={handleChange}
-                        placeholder="e.g. Rahul Nair"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 sm:px-5 py-3 sm:py-3.5 text-slate-900 font-semibold focus:outline-none focus:ring-4 focus:ring-brand-purple/10 focus:border-brand-purple focus:bg-white transition-all placeholder:text-slate-400 text-sm sm:text-base shadow-sm"
-                      />
-                    </div>
-
-                    {/* 2. Email Address */}
-                    <div className="space-y-2">
-                      <label className="text-xs sm:text-sm font-bold text-brand-purple ml-1 flex items-center gap-2">
-                        <Mail className="w-4 h-4 text-brand-pink" /> 
-                        <span>Email Address</span> 
-                        <span className="text-brand-pink">*</span>
-                      </label>
-                      <input
-                        type="email"
-                        name="email"
-                        required
-                        value={formData.email}
-                        onChange={handleChange}
-                        placeholder="name@example.com"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 sm:px-5 py-3 sm:py-3.5 text-slate-900 font-semibold focus:outline-none focus:ring-4 focus:ring-brand-purple/10 focus:border-brand-purple focus:bg-white transition-all placeholder:text-slate-400 text-sm sm:text-base shadow-sm"
-                      />
-                    </div>
-
-                    {/* 3. Phone (WhatsApp) */}
-                    <div className="space-y-2">
-                      <label className="text-xs sm:text-sm font-bold text-brand-purple ml-1 flex items-center gap-2">
-                        <Phone className="w-4 h-4 text-brand-pink" /> 
-                        <span>WhatsApp Number</span> 
-                        <span className="text-brand-pink">*</span>
-                      </label>
-                      <input
-                        type="tel"
-                        name="phone"
-                        required
-                        value={formData.phone}
-                        onChange={handleChange}
-                        placeholder="+91 98765 43210"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 sm:px-5 py-3 sm:py-3.5 text-slate-900 font-semibold focus:outline-none focus:ring-4 focus:ring-brand-purple/10 focus:border-brand-purple focus:bg-white transition-all placeholder:text-slate-400 text-sm sm:text-base shadow-sm"
-                      />
-                    </div>
-
-                    {/* 4. Age */}
-                    <div className="space-y-2 md:col-span-2">
-                      <label className="text-xs sm:text-sm font-bold text-brand-purple ml-1 flex items-center gap-2">
-                        <User className="w-4 h-4 text-brand-pink" /> 
-                        <span>Age</span> 
-                        <span className="text-brand-pink">*</span>
-                      </label>
-                      <input
-                        type="number"
-                        name="age"
-                        required
-                        value={formData.age}
-                        onChange={handleChange}
-                        placeholder="e.g. 25"
-                        min="1"
-                        max="100"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 sm:px-5 py-3 sm:py-3.5 text-slate-900 font-semibold focus:outline-none focus:ring-4 focus:ring-brand-purple/10 focus:border-brand-purple focus:bg-white transition-all placeholder:text-slate-400 text-sm sm:text-base shadow-sm"
-                      />
-                    </div>
-
-                    {/* 5. Skill Level (Rich Cards) */}
-                    {selectedEvent.eventType !== 'doubles' && (
-                      <div className="space-y-3 md:col-span-2">
-                        <label className="text-xs sm:text-sm font-bold text-brand-purple ml-1 flex items-center gap-2">
-                          <Trophy className="w-4 h-4 text-brand-pink" /> 
-                          <span>Skill Level</span> 
-                          <span className="text-brand-pink">*</span>
-                        </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {SKILL_LEVELS.map((level) => {
-                            const isSelected = formData.proficiency === level.id;
-                            return (
-                              <button
-                                type="button"
-                                key={level.id}
-                                onClick={() => handleSelect('proficiency', level.id)}
-                                className={`rounded-2xl p-3.5 sm:p-4 text-left transition-all duration-200 border relative ${
-                                  isSelected 
-                                    ? 'bg-brand-purple text-white border-brand-purple shadow-md ring-2 ring-brand-purple/20' 
-                                    : 'bg-slate-50 border-slate-200/80 text-slate-700 hover:bg-white hover:border-slate-300'
-                                }`}
-                              >
-                                <div className="flex items-center justify-between mb-1">
-                                  <span className="font-extrabold text-sm">{level.label}</span>
-                                  {isSelected && (
-                                    <span className="w-5 h-5 rounded-full bg-brand-pink text-white flex items-center justify-center text-xs">✓</span>
-                                  )}
-                                </div>
-                                <p className={`text-xs ${isSelected ? 'text-white/80' : 'text-slate-500'} leading-snug`}>
-                                  {level.desc}
-                                </p>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* 6. Playing Experience */}
-                    {selectedEvent.eventType !== 'doubles' && (
-                      <div className="space-y-3 md:col-span-2">
-                        <label className="text-xs sm:text-sm font-bold text-brand-purple ml-1 flex items-center gap-2">
-                          <Clock className="w-4 h-4 text-brand-pink" /> 
-                          <span>How long have you been playing?</span> 
-                          <span className="text-brand-pink">*</span>
-                        </label>
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                          {PLAYING_DURATIONS.map((time) => {
-                            const isSelected = formData.duration === time;
-                            return (
-                              <button
-                                type="button"
-                                key={time}
-                                onClick={() => handleSelect('duration', time)}
-                                className={`rounded-2xl py-2.5 sm:py-3 px-2 text-center transition-all duration-200 font-extrabold text-xs sm:text-sm border ${
-                                  isSelected 
-                                    ? 'bg-brand-purple text-white border-brand-purple shadow-md' 
-                                    : 'bg-slate-50 border-slate-200/80 text-slate-700 hover:bg-white hover:border-slate-300'
-                                }`}
-                              >
-                                <span>{time}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-
-
-                    {/* 8. How did you hear about RacketHeads Kochi? */}
-                    {selectedEvent.eventType !== 'doubles' && (
-                      <div className="space-y-2 md:col-span-2">
-                        <label className="text-xs sm:text-sm font-bold text-brand-purple ml-1">
-                          How did you hear about RacketHeads Kochi? <span className="text-brand-pink">*</span>
-                        </label>
-                        <div className="relative">
-                          <select
-                            name="heardFrom"
-                            value={formData.heardFrom}
-                            onChange={handleChange}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 sm:px-5 py-3 sm:py-3.5 text-slate-900 font-semibold focus:outline-none focus:ring-4 focus:ring-brand-purple/10 focus:border-brand-purple focus:bg-white transition-all appearance-none cursor-pointer shadow-sm text-sm sm:text-base"
-                          >
-                            <option value="" disabled className="text-brand-purple/40">Select an option...</option>
-                            <option value="Friend/Word of Mouth">Friend / Word of Mouth</option>
-                            <option value="Instagram">Instagram</option>
-                            <option value="Facebook">Facebook</option>
-                            <option value="Other">Other</option>
-                          </select>
-                          <div className="absolute inset-y-0 right-5 flex items-center pointer-events-none text-brand-purple/50">
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7"></path></svg>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                  </div>
-
-                  {/* Fee Breakdown & Submission CTA */}
-                  <div className="pt-6 border-t border-slate-200">
-                    {selectedEvent.eventType === 'doubles' && selectedEvent.isFull ? (
-                      <div className="mb-5 bg-rose-500/10 border border-rose-500/20 rounded-2xl p-4 text-center">
-                        <p className="text-rose-800 text-sm font-extrabold flex items-center justify-center gap-1.5">
-                          <span>🔴 Session is Full</span>
-                        </p>
-                        <p className="text-rose-700/80 text-xs mt-1 font-medium">
-                          All slots for this regular game session have been booked. Please choose another session.
-                        </p>
-                      </div>
-                    ) : selectedEvent.requiresPayment !== false && !selectedEvent.isFull ? (
-                      <div className="mb-5 bg-emerald-50 border border-emerald-200/80 rounded-2xl p-4 flex items-center justify-between">
-                        <div>
-                          <p className="text-xs font-black text-emerald-800 uppercase tracking-wider">Session Pass Fee</p>
-                        </div>
-                        <span className="text-2xl font-black text-emerald-800">
-                          ₹{selectedEvent.amount ?? 150}
-                        </span>
-                      </div>
-                    ) : null}
-
-                    <button
-                      type="submit"
-                      disabled={isLoading || (selectedEvent.eventType === 'doubles' && selectedEvent.isFull)}
-                      className={`w-full py-4 sm:py-4.5 font-black text-base sm:text-lg rounded-2xl transition-all flex items-center justify-center gap-3 ${
-                        selectedEvent.eventType === 'doubles' && selectedEvent.isFull
-                          ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
-                          : 'bg-brand-purple hover:bg-[#1e0944] text-brand-yellow-light shadow-[0_12px_30px_rgba(46,16,101,0.25)] disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-[0_16px_40px_rgba(46,16,101,0.35)] hover:-translate-y-0.5 active:translate-y-0'
-                      }`}
-                    >
-                      {isLoading ? (
-                        <>
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                          <span>Locking in your spot...</span>
-                        </>
-                      ) : selectedEvent.eventType === 'doubles' && selectedEvent.isFull ? (
-                        <>
-                          <User className="w-5 h-5" />
-                          <span>Session Full (Registrations Closed)</span>
-                        </>
-                      ) : selectedEvent.isFull ? (
-                        <>
-                          <User className="w-5 h-5" />
-                          <span>Join Waiting List</span>
-                        </>
-                      ) : selectedEvent.requiresPayment !== false ? (
-                        <>
-                          <CreditCard className="w-5 h-5" />
-                          <span>Confirm & Pay ₹{selectedEvent.amount ?? 150}</span>
-                        </>
-                      ) : (
-                        <>
-                          <User className="w-5 h-5" />
-                          <span>Register for Free</span>
-                        </>
-                      )}
-                    </button>
-
-                    {/* Trust & Security Footnote */}
-                    <div className="mt-4 flex flex-col sm:flex-row items-center justify-center gap-2 text-center text-xs text-brand-purple/60 font-medium">
-                      <div className="flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                        <span>100% Secure Checkout via Razorpay (UPI, Cards, NetBanking)</span>
-                      </div>
-                      <span className="hidden sm:inline">•</span>
-                      <span>24h Cancellation Refund Policy</span>
-                    </div>
-
-                  </div>
-                </form>
-
               </div>
+              <div className="reg-fee"><small>Session pass</small><b>{selectedEvent.requiresPayment === false ? 'Free' : `₹${selectedEvent.amount ?? 150}`}</b></div>
+            </div>
+            <div className="reg-only-desktop">{essentials}</div>
+            <div className="reg-only-desktop">{help}</div>
+          </aside>
 
-              {/* Mobile-only: Quick Checklist & WhatsApp Support (placed under the form) */}
-              <div className="block lg:hidden mt-6 space-y-4">
-                {/* Quick Courtside Checklist Card */}
-                <div className="bg-amber-50/80 border border-amber-200/80 rounded-3xl p-5 shadow-sm">
-                  <h3 className="text-sm font-black text-amber-950 mb-2.5 flex items-center gap-2">
-                    <Zap className="w-4 h-4 text-amber-600" />
-                    <span>Courtside Essentials</span>
-                  </h3>
-                  <ul className="space-y-2 text-xs font-medium text-amber-900/90 leading-relaxed">
-                    <li className="flex items-center gap-2">
-                      <span className="text-amber-600 font-bold">•</span>
-                      <span><strong>Non-Marking Shoes:</strong> Mandatory for all indoor courts.</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="text-amber-600 font-bold">•</span>
-                      <span><strong>Your Racket:</strong> Bring your racket (spares available if requested).</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <span className="text-amber-600 font-bold">•</span>
-                      <span><strong>Hydration:</strong> Water bottle recommended.</span>
-                    </li>
-                  </ul>
+          {/* Right: the player registration form */}
+          <div>
+            <div className="reg-card reg-form">
+              <h2>Player registration</h2>
+              <p className="reg-sub">Fill in your details below to lock in your spot for this weekend&apos;s session.</p>
+
+              {error && <div className="reg-error" role="alert">{error}</div>}
+
+              <form onSubmit={handlePayment} noValidate>
+                <div className="reg-fields">
+                  <div className="reg-field reg-field--full">
+                    <label htmlFor="reg-name">Full name <i>*</i></label>
+                    <input id="reg-name" className="reg-input" type="text" name="name" required value={formData.name} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!fieldErrors.name} aria-describedby={fieldErrors.name ? 'err-name' : undefined} placeholder="e.g. Rahul Nair" autoComplete="name" />
+                    {fieldError('name')}
+                  </div>
+                  <div className="reg-field">
+                    <label htmlFor="reg-email">Email address <i>*</i></label>
+                    <input id="reg-email" className="reg-input" type="email" name="email" required value={formData.email} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!fieldErrors.email || !!emailIssue} aria-describedby={fieldErrors.email ? 'err-email' : undefined} placeholder="name@example.com" autoComplete="email" />
+                    {fieldError('email')}
+                    {!fieldErrors.email && emailChecking && <span className="reg-field-note">Checking your email…</span>}
+                    {!fieldErrors.email && emailIssue && (
+                      <span className="reg-field-err" id="err-email-deliver" role="alert">
+                        {emailIssue.error}
+                        {(emailIssue.suggestion || !emailIssue.hard) && (
+                          <span className="reg-email-actions">
+                            {emailIssue.suggestion && (
+                              <button type="button" className="reg-chip-btn" onClick={() => useSuggestedEmail(emailIssue.suggestion!)}>Use {emailIssue.suggestion}</button>
+                            )}
+                            {!emailIssue.hard && (
+                              <button type="button" className="reg-chip-btn reg-chip-btn--ghost" onClick={() => { setEmailKept(formData.email.trim()); setEmailIssue(null); }}>Keep mine</button>
+                            )}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                  <div className="reg-field">
+                    <label htmlFor="reg-phone">WhatsApp number <i>*</i></label>
+                    <input id="reg-phone" className="reg-input" type="tel" name="phone" required value={formData.phone} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!fieldErrors.phone} aria-describedby={fieldErrors.phone ? 'err-phone' : undefined} placeholder="+91 98765 43210" autoComplete="tel" />
+                    {fieldError('phone')}
+                  </div>
+                  <div className="reg-field reg-field--full">
+                    <label htmlFor="reg-age">Age <i>*</i></label>
+                    <input id="reg-age" className="reg-input" type="number" name="age" required value={formData.age} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!fieldErrors.age} aria-describedby={fieldErrors.age ? 'err-age' : undefined} placeholder="e.g. 25" min="5" max="100" inputMode="numeric" />
+                    {fieldError('age')}
+                  </div>
+
+                  {selectedEvent.eventType !== 'doubles' && (
+                    <div className="reg-field reg-field--full">
+                      <span className="reg-label">Skill level <i>*</i></span>
+                      <div className="reg-opts" role="radiogroup" aria-label="Skill level" id="grp-proficiency">
+                        {SKILL_LEVELS.map((level) => (
+                          <button type="button" key={level.id} role="radio" aria-checked={formData.proficiency === level.id}
+                            className={`reg-opt ${formData.proficiency === level.id ? 'is-on' : ''}`}
+                            onClick={() => handleSelect('proficiency', level.id)}>
+                            <b>{level.label}</b><span>{level.desc}</span>
+                          </button>
+                        ))}
+                      </div>
+                      {fieldError('proficiency')}
+                    </div>
+                  )}
+
+                  {selectedEvent.eventType !== 'doubles' && (
+                    <div className="reg-field reg-field--full">
+                      <span className="reg-label">How long have you been playing? <i>*</i></span>
+                      <div className="reg-chips" role="radiogroup" aria-label="Playing experience" id="grp-duration">
+                        {PLAYING_DURATIONS.map((time) => (
+                          <button type="button" key={time} role="radio" aria-checked={formData.duration === time}
+                            className={`reg-opt ${formData.duration === time ? 'is-on' : ''}`}
+                            onClick={() => handleSelect('duration', time)}>
+                            {time}
+                          </button>
+                        ))}
+                      </div>
+                      {fieldError('duration')}
+                    </div>
+                  )}
+
+                  {selectedEvent.eventType !== 'doubles' && (
+                    <div className="reg-field reg-field--full">
+                      <label htmlFor="reg-heardFrom">How did you hear about RacketHeads Kochi? <i>*</i></label>
+                      <select id="reg-heardFrom" className="reg-input" name="heardFrom" value={formData.heardFrom} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!fieldErrors.heardFrom}>
+                        <option value="" disabled>Select an option...</option>
+                        <option value="Friend/Word of Mouth">Friend / Word of Mouth</option>
+                        <option value="Instagram">Instagram</option>
+                        <option value="Facebook">Facebook</option>
+                        <option value="Other">Other</option>
+                      </select>
+                      {fieldError('heardFrom')}
+                    </div>
+                  )}
                 </div>
 
-                {/* Host Support WhatsApp Card */}
-                <div className="bg-white/90 border border-slate-200/90 rounded-3xl p-4 text-xs text-brand-purple/80 flex items-center justify-between gap-3 shadow-sm">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
-                      <MessageCircle className="w-4 h-4" />
+                <div className="reg-submit">
+                  {selectedEvent.eventType === 'doubles' && selectedEvent.isFull ? (
+                    <div className="reg-full">
+                      <b>Session is full</b>
+                      All slots for this regular game session have been booked. Please choose another session.
                     </div>
-                    <div>
-                      <p className="font-bold text-brand-purple">Have questions?</p>
-                      <p className="text-slate-500 text-[11px]">Chat with our organizers</p>
-                    </div>
-                  </div>
-                  <a 
-                    href="https://wa.me/919037498391" 
-                    target="_blank" 
-                    rel="noopener noreferrer" 
-                    className="px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shrink-0 shadow-sm"
+                  ) : selectedEvent.requiresPayment !== false && !selectedEvent.isFull ? (
+                    <div className="reg-fee"><small>Session pass fee</small><b>₹{selectedEvent.amount ?? 150}</b></div>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    className="reg-btn"
+                    disabled={isLoading || (selectedEvent.eventType === 'doubles' && selectedEvent.isFull)}
                   >
-                    WhatsApp
-                  </a>
+                    {isLoading ? (
+                      <><span className="reg-spin" style={{ width: 18, height: 18, borderWidth: 2, borderColor: 'rgba(255,255,255,.35)', borderTopColor: '#fff' }} />Locking in your spot...</>
+                    ) : selectedEvent.eventType === 'doubles' && selectedEvent.isFull ? (
+                      'Session full (registrations closed)'
+                    ) : selectedEvent.isFull ? (
+                      'Join waiting list'
+                    ) : selectedEvent.requiresPayment !== false ? (
+                      `Confirm & pay ₹${selectedEvent.amount ?? 150}`
+                    ) : (
+                      'Register for free'
+                    )}
+                  </button>
+                  <p className="reg-note">Secure checkout via Razorpay (UPI, cards, net banking) · 24h cancellation refund policy</p>
                 </div>
-              </div>
-
+              </form>
             </div>
 
-          </section>
-        )}
-
-        {/* BOTTOM SECTION: COMMUNITY HIGHLIGHTS & REAL PHOTOS */}
-        <section className="max-w-6xl mx-auto px-4 w-full pt-16 mt-10 border-t border-slate-200/80">
-          
-          <div className="text-center mb-8">
-            <span className="text-[11px] uppercase font-black tracking-widest text-brand-pink px-3.5 py-1.5 rounded-full bg-brand-pink/10 border border-brand-pink/20 inline-block mb-2">
-              The Weekend Experience
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-brand-purple">
-              Life at RacketHeads Kochi
-            </h2>
-            <p className="text-brand-purple/70 text-xs sm:text-sm font-medium max-w-xl mx-auto mt-1 leading-relaxed">
-              Real community moments from our weekend courts — fast rallies, supportive teammates, and lifelong connections.
-            </p>
+            <div className="reg-only-mobile">{essentials}{help}</div>
           </div>
-
-          {/* Real Community Photos Mosaic */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-10">
-            {COMMUNITY_PHOTOS.map((photo, i) => (
-              <div 
-                key={i} 
-                className="group relative h-40 sm:h-52 rounded-2xl sm:rounded-3xl overflow-hidden shadow-sm border border-slate-200/80 bg-slate-900"
-              >
-                <img 
-                  src={photo.url} 
-                  alt="RacketHeads Kochi community moment"
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  loading="lazy"
-                />
-              </div>
-            ))}
-          </div>
-
-        </section>
-
-      </main>
-
-      <Footer />
-    </div>
+        </div>
+      )}
+    </>
   );
 }

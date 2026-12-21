@@ -39,7 +39,7 @@ html {
 
 body {
   background-color: var(--background);
-  background-image: 
+  background-image:
     radial-gradient(at 15% 10%, rgba(254, 240, 138, 0.35) 0px, transparent 45%),
     radial-gradient(at 85% 18%, rgba(250, 204, 21, 0.18) 0px, transparent 40%),
     radial-gradient(at 50% 60%, rgba(253, 224, 71, 0.14) 0px, transparent 50%),
@@ -144,4 +144,31 @@ body {
   animation: float-slow 7s ease-in-out infinite;
 }
 
+/* Admin loading screen: the public site's loader (same logo, colours and moving bar) */
+.rh-admin-loader {
+  position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+  background: radial-gradient(120% 90% at 50% 40%, #24134A 0%, #140B26 70%);
+  transition: opacity .3s ease;
+}
+.rh-admin-loader.is-done { opacity: 0; pointer-events: none; }
+.rh-admin-loader img { width: clamp(170px, 34vw, 300px); height: auto; }
+.rh-admin-loader span { width: clamp(120px, 22vw, 180px); height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.rh-admin-loader i { display: block; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, #ECD975, transparent); animation: rh-admin-sweep .9s ease-in-out infinite; }
+@keyframes rh-admin-sweep { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
 
+/* Lenis smooth scrolling drives the page itself, so the browser's own smooth scroll steps aside */
+html.lenis { scroll-behavior: auto; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .rh-admin-loader i { animation: none; width: 100%; }
+}
+
+/* Admin: the public site's fonts */
+.rh-admin { font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.rh-title { font-family: "Anton", Impact, "Arial Narrow Bold", sans-serif; font-weight: 400; letter-spacing: .005em; }
+/* one dropdown arrow everywhere, with room around it */
+.rh-admin select {
+  appearance: none; -webkit-appearance: none; padding-right: 2.4rem; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .7rem center;
+}

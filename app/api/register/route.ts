@@ -3,10 +3,14 @@ import { getPlayerByEmail, generateNextPlayerId, upsertPlayer, Player, getPlayer
 import { sendConfirmationEmail, getTransporter, EMAIL_FROM } from '@/lib/email';
 import crypto from 'crypto';
 
+const GENDERS = ['Male', 'Female', 'Other', 'Prefer not to say'];
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { name, email, phone, age, proficiency, duration, shoes, heardFrom, eventId, razorpay_payment_id, razorpay_order_id, razorpay_signature } = body;
+    const { name, email, phone, age, gender: givenGender, proficiency, duration, shoes, heardFrom, eventId, razorpay_payment_id, razorpay_order_id, razorpay_signature } = body;
+
+    const gender = GENDERS.includes(givenGender) ? givenGender : undefined;
 
     // Get active events to determine which event to register for
     const events = await getEvents();
@@ -118,10 +122,12 @@ export async function POST(request: Request) {
         name,
         phone: formattedPhone,
         age,
-        proficiency,
-        duration,
-        shoes,
-        heardFrom,
+        // the doubles form doesn't ask these, so keep what the player told us before
+        gender: gender || player.gender,
+        proficiency: proficiency || player.proficiency,
+        duration: duration || player.duration,
+        shoes: shoes || player.shoes,
+        heardFrom: heardFrom || player.heardFrom,
         lastActive: now,
       };
       
@@ -159,6 +165,7 @@ export async function POST(request: Request) {
         email,
         phone: formattedPhone,
         age,
+        gender,
         proficiency,
         duration,
         shoes,

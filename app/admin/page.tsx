@@ -1,10 +1,22 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { createPortal } from "react-dom";
 import { Html5Qrcode } from "html5-qrcode";
 import { upload } from "@vercel/blob/client";
-import { Camera, Users, CheckCircle, XCircle, RefreshCw, Loader2, Lock, LogOut, Trophy, Clock, Phone, Zap, Download, CalendarPlus, Database, Calendar, Trash2, Image as ImageIcon, ChevronDown, Edit2, Save, MessageSquare, Star, ChevronLeft, ChevronRight, BarChart3, MapPin, Settings, X, Mail, CreditCard, AlertTriangle, Copy } from "lucide-react";
+import { Camera, CheckCircle, XCircle, RefreshCw, Loader2, Trophy, Clock, Phone, Zap, Download, Trash2, Save, Star, ChevronLeft, ChevronRight, Settings, CreditCard, AlertTriangle, Plus, QrCode, Search } from "lucide-react";
+import AdminNav, { type AdminTab } from "@/components/AdminNav";
+import SessionHeader from "@/components/SessionHeader";
+import { sessionPhase } from "@/lib/sessionTime";
+import AnalyticsView from "@/components/admin/AnalyticsView";
+import Dialog, { Field, inputStyle, plainButton, primaryButton } from "@/components/admin/Dialog";
+import EventsView from "@/components/admin/EventsView";
+import FeedbackDetail from "@/components/admin/FeedbackDetail";
+import FeedbackGraphs from "@/components/admin/FeedbackGraphs";
+import { ViewTabs, short } from "@/components/admin/charts";
+import PlayersView from "@/components/admin/PlayersView";
+import AdminLoader from "@/components/AdminLoader";
+import ContactPlayer, { readContacts } from "@/components/ContactPlayer";
+import SmoothScroll from "@/components/SmoothScroll";
 import VideoPlayer, { getInstagramReelId, InstagramIcon } from "@/components/VideoPlayer";
 
 type RosterItem = {
@@ -38,18 +50,8 @@ type EventItem = {
   createdAt: string;
 };
 
-type MasterDBItem = {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  firstSeen: string;
-  eventsAttended: number;
-  totalRegistrations: number;
-};
-
-export default function WeekendBaddieApp() {
-  const [activeTab, setActiveTab] = useState<"dashboard" | "scanner" | "events" | "gallery" | "master" | "feedback" | "analytics">("dashboard");
+export default function AdminApp() {
+  const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
 
@@ -84,168 +86,36 @@ export default function WeekendBaddieApp() {
     setIsAuthenticated(false);
   };
 
-  if (isLoadingAuth) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-brand-purple animate-spin" />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return <LoginView onLogin={() => setIsAuthenticated(true)} />;
-  }
-
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-brand-pink/20 relative overflow-hidden">
-      <div className="absolute inset-0 bg-[url('/badminton-bg.png')] bg-cover bg-center bg-no-repeat opacity-[0.06] pointer-events-none mix-blend-multiply" />
+    <>
+      <AdminLoader loading={isLoadingAuth} />
+      {!isLoadingAuth && (isAuthenticated
+        ? <AdminPortal activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} />
+        : <LoginView onLogin={() => setIsAuthenticated(true)} />)}
+    </>
+  );
+}
 
-      <header className="sticky top-0 z-20 bg-white/80 backdrop-blur-xl border-b border-slate-200/50 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-3">
-              <img src="/logo.jpg" alt="Logo" className="w-10 h-10 rounded-lg object-contain" />
-              <h1 className="text-xl font-bold text-slate-800 tracking-tight hidden lg:block">
-                RacketHeads Kochi
-              </h1>
-            </div>
-            
-            <nav className="flex items-center gap-2 sm:gap-4 overflow-x-auto scrollbar-hide pb-1">
-              <div className="flex space-x-1 bg-slate-100 p-1 rounded-xl border border-slate-200/50 min-w-max">
-                <button onClick={() => setActiveTab("dashboard")} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeTab === "dashboard" ? "bg-white text-brand-purple shadow-sm border border-brand-purple/20" : "text-brand-purple/60 hover:text-brand-purple hover:bg-brand-purple/5"}`}>
-                  <Users className="w-4 h-4" /> <span className="hidden sm:inline">Dashboard</span>
-                </button>
-                <button onClick={() => setActiveTab("scanner")} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeTab === "scanner" ? "bg-white text-brand-purple shadow-sm border border-brand-purple/20" : "text-brand-purple/60 hover:text-brand-purple hover:bg-brand-purple/5"}`}>
-                  <Camera className="w-4 h-4" /> <span className="hidden sm:inline">Scanner</span>
-                </button>
-                <button onClick={() => setActiveTab("events")} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeTab === "events" ? "bg-white text-brand-purple shadow-sm border border-brand-purple/20" : "text-brand-purple/60 hover:text-brand-purple hover:bg-brand-purple/5"}`}>
-                  <Calendar className="w-4 h-4" /> <span className="hidden sm:inline">Events</span>
-                </button>
-                <button onClick={() => setActiveTab("gallery")} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeTab === "gallery" ? "bg-white text-brand-purple shadow-sm border border-brand-purple/20" : "text-brand-purple/60 hover:text-brand-purple hover:bg-brand-purple/5"}`}>
-                  <ImageIcon className="w-4 h-4" /> <span className="hidden sm:inline">Gallery</span>
-                </button>
-                <button onClick={() => setActiveTab("master")} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeTab === "master" ? "bg-white text-brand-purple shadow-sm border border-brand-purple/20" : "text-brand-purple/60 hover:text-brand-purple hover:bg-brand-purple/5"}`}>
-                  <Database className="w-4 h-4" /> <span className="hidden sm:inline">Master DB</span>
-                </button>
-                <button onClick={() => setActiveTab("feedback")} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeTab === "feedback" ? "bg-white text-brand-purple shadow-sm border border-brand-purple/20" : "text-brand-purple/60 hover:text-brand-purple hover:bg-brand-purple/5"}`}>
-                  <MessageSquare className="w-4 h-4" /> <span className="hidden sm:inline">Feedback</span>
-                </button>
-                <button onClick={() => setActiveTab("analytics")} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all ${activeTab === "analytics" ? "bg-white text-brand-purple shadow-sm border border-brand-purple/20" : "text-brand-purple/60 hover:text-brand-purple hover:bg-brand-purple/5"}`}>
-                  <BarChart3 className="w-4 h-4" /> <span className="hidden sm:inline">Analytics</span>
-                </button>
-              </div>
-              <button onClick={handleLogout} title="Lock App" className="text-slate-400 hover:text-slate-600 transition-colors p-2 rounded-full hover:bg-slate-100">
-                <LogOut className="w-5 h-5" />
-              </button>
-            </nav>
-          </div>
-        </div>
-      </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 relative z-10">
-        {activeTab === "dashboard" && <DashboardView />}
+function AdminPortal({ activeTab, setActiveTab, onLogout }: { activeTab: AdminTab; setActiveTab: (tab: AdminTab) => void; onLogout: () => void }) {
+  return (
+    <>
+    <SmoothScroll />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800;900&display=swap" precedence="default" />
+    <div className="rh-admin min-h-screen bg-[#F6F5F9] text-slate-900 selection:bg-[#ECD975]/60 pb-20 lg:pb-0">
+      <AdminNav active={activeTab} onSelect={setActiveTab} onLogout={onLogout} />
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
+        {activeTab === "dashboard" && <DashboardView onOpenTab={setActiveTab} />}
         {activeTab === "scanner" && <ScannerView />}
         {activeTab === "events" && <EventsView />}
         {activeTab === "gallery" && <GalleryView />}
-        {activeTab === "master" && <MasterDBView />}
+        {activeTab === "master" && <PlayersView />}
         {activeTab === "feedback" && <FeedbackView />}
         {activeTab === "analytics" && <AnalyticsView />}
       </main>
     </div>
-  );
-}
-
-function AnalyticsView() {
-  const [data, setData] = useState<{ totalViews: number; topLocations: { location: string; count: number }[]; pendingDrafts: number; draftNames?: string[] } | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetch('/api/admin/analytics')
-      .then((res) => res.json())
-      .then((d) => {
-        setData(d);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-8 h-8 animate-spin text-brand-purple" />
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      <div className="bg-white/80 backdrop-blur-xl border border-slate-200/60 rounded-3xl p-6 sm:p-8 shadow-sm">
-        <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
-          <BarChart3 className="w-5 h-5 text-brand-purple" /> Traffic Analytics
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-10">
-          <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/50 border border-emerald-200/60 rounded-3xl p-6 shadow-sm flex flex-col justify-center">
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Total Page Views</p>
-            </div>
-            <p className="text-5xl font-black text-emerald-900 tracking-tight">{data?.totalViews || 0}</p>
-          </div>
-          <div className="bg-gradient-to-br from-amber-50 to-amber-100/50 border border-amber-200/60 rounded-3xl p-6 shadow-sm flex flex-col justify-center">
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              <p className="text-xs font-bold text-amber-700 uppercase tracking-wider">Active Drafts</p>
-            </div>
-            <p className="text-5xl font-black text-amber-900 tracking-tight">{data?.pendingDrafts || 0}</p>
-            <p className="text-[11px] text-amber-700/80 mt-2 font-semibold uppercase tracking-wider">People on payment screen</p>
-            {data?.draftNames && data.draftNames.length > 0 && (
-              <div className="mt-4 pt-4 border-t border-amber-200/50">
-                <p className="text-[10px] font-bold text-amber-800/60 mb-2 uppercase tracking-widest">Names</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {data.draftNames.map((name, idx) => (
-                    <span key={idx} className="inline-flex items-center px-2.5 py-1 rounded-md bg-amber-200/50 text-amber-900 text-xs font-semibold border border-amber-300/50">
-                      {name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <h3 className="text-lg font-bold text-slate-800 mb-5 flex items-center gap-2">
-          <MapPin className="w-5 h-5 text-brand-purple" /> Top Locations
-        </h3>
-        {data?.topLocations?.length ? (
-          <div className="bg-white border border-slate-200/60 rounded-3xl overflow-hidden shadow-sm">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50/80 border-b border-slate-200/60 text-slate-500 font-bold uppercase tracking-widest text-[11px]">
-                <tr>
-                  <th className="px-6 py-4">Location (City, Country)</th>
-                  <th className="px-6 py-4 text-right">Views</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {data.topLocations.map((loc, i) => (
-                  <tr key={i} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-6 py-4.5 font-semibold text-slate-700">{loc.location}</td>
-                    <td className="px-6 py-4.5 text-right font-black text-brand-purple">{loc.count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="text-center py-16 bg-slate-50/50 rounded-3xl border border-dashed border-slate-200 flex flex-col items-center justify-center">
-            <div className="w-12 h-12 bg-white rounded-full shadow-sm border border-slate-100 flex items-center justify-center mb-4">
-              <MapPin className="w-5 h-5 text-slate-300" />
-            </div>
-            <p className="text-slate-500 font-medium">No location data available yet.</p>
-            <p className="text-slate-400 text-xs mt-1">Deploy to Vercel to start tracking locations automatically.</p>
-          </div>
-        )}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -285,9 +155,7 @@ function LoginView({ onLogin }: { onLogin: () => void }) {
       <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-brand-purple/10 rounded-full blur-[100px] pointer-events-none" />
 
       <div className="w-full max-w-sm bg-white/90 backdrop-blur-xl border border-white/50 rounded-[2.5rem] p-8 shadow-[0_8px_40px_rgba(58,26,93,0.04)] animate-in fade-in zoom-in-95 duration-300 relative z-10">
-        <div className="w-14 h-14 rounded-2xl bg-brand-purple/10 border border-brand-purple/20 flex items-center justify-center mx-auto mb-6 shadow-sm">
-          <Lock className="w-7 h-7 text-brand-purple" />
-        </div>
+        <img src="/assets/logo-web.webp" alt="RacketHeads Kochi" width={700} height={383} className="w-44 h-auto mx-auto mb-6" />
         <h1 className="text-2xl font-black text-center text-brand-purple mb-2 tracking-tight">Admin Access</h1>
         <p className="text-center text-brand-purple/70 mb-8 text-sm font-medium">
           Please enter your secure PIN to access the management portal.
@@ -508,10 +376,21 @@ function ScannerView() {
   );
 }
 
-function DashboardView() {
+type RosterFilter = "all" | "due" | "arrived" | "waiting";
+const ROSTER_FILTERS: { id: RosterFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "due", label: "To arrive" },
+  { id: "arrived", label: "Checked in" },
+  { id: "waiting", label: "Waiting list" },
+];
+const rosterTool = "h-10 px-2 sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 sm:border-transparent text-sm font-semibold text-[#3B2470] hover:bg-slate-100 transition-colors disabled:opacity-60";
+
+function DashboardView({ onOpenTab }: { onOpenTab: (tab: AdminTab) => void }) {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [roster, setRoster] = useState<RosterItem[]>([]);
+  const [filter, setFilter] = useState<RosterFilter>("all");
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -546,8 +425,9 @@ function DashboardView() {
       const data = await res.json();
       if (data.success && data.events.length > 0) {
         setEvents(data.events);
-        const active = data.events.find((e: EventItem) => e.isActive);
-        setSelectedEventId(active ? active.id : data.events[0].id);
+        // start on the session happening now, else the next one coming up, else the latest
+        const next = [...data.events].reverse().find((e: EventItem) => ["live", "upcoming"].includes(sessionPhase(e.date, e.time)));
+        setSelectedEventId((next ?? data.events[0]).id);
       } else {
         setLoading(false);
       }
@@ -584,354 +464,296 @@ function DashboardView() {
     }
   }, [selectedEventId]);
 
-  const checkedInCount = roster.filter(r => r.status === "Checked In").length;
+  const sendPaymentLink = async (person: RosterItem) => {
+    const amount = currentEvent?.amount ?? 150;
+    if (!confirm(`Send payment link email to ${person.name} (${person.email})?\n\nThey will receive an email to pay ₹${amount} via Razorpay to confirm their spot.`)) return;
+    setPaymentLinkPlayerId(person.id);
+    try {
+      const res = await fetch('/api/admin/send-payment-link', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ playerId: person.id, eventId: selectedEventId })
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (navigator.clipboard && data.checkoutLink) {
+          try { await navigator.clipboard.writeText(data.checkoutLink); } catch (_) {}
+        }
+        alert(`Payment link emailed to ${person.email}!\n\nLink copied to clipboard:\n${data.checkoutLink}\n\n(You can also share this directly on WhatsApp)`);
+      } else {
+        alert(`Failed to send payment link: ${data.error}`);
+      }
+    } catch (e: any) {
+      alert(`Failed to send payment link: ${e.message}`);
+    } finally {
+      setPaymentLinkPlayerId(null);
+    }
+  };
+
+  const directConfirm = async (person: RosterItem) => {
+    const confirmed = confirm(
+      `Directly confirm ${person.name} without online payment?\n\n` +
+      `• Promotes status to Confirmed\n` +
+      `• Marks payment as Paid (Cash / Offline)\n` +
+      `• Instantly emails check-in QR code ticket\n\n` +
+      `Click OK to proceed, or Cancel to abort.`
+    );
+    if (!confirmed) return;
+
+    setPromotingPlayerId(person.id);
+    try {
+      const res = await fetch('/api/promote', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ playerId: person.id, eventId: selectedEventId, markPaid: true })
+      });
+      if (res.ok) {
+        fetchRoster();
+        alert(`${person.name} has been confirmed and their QR ticket was emailed!`);
+      } else {
+        const text = await res.text();
+        alert(`Failed to confirm player: ${text}`);
+      }
+    } catch (e: any) {
+      alert(`Failed to confirm player: ${e.message}`);
+    } finally {
+      setPromotingPlayerId(null);
+    }
+  };
+
+  const resendTicket = async (person: RosterItem) => {
+    if (!confirm(`Resend confirmation email with QR code ticket to ${person.name} (${person.email})?`)) return;
+    setSendingEmailPlayerId(person.id);
+    try {
+      const res = await fetch('/api/admin/resend-email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ playerId: person.id, eventId: selectedEventId })
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert(`Email sent successfully to ${person.email}!`);
+      } else {
+        alert(`Failed to send email: ${data.error}`);
+      }
+    } catch (e: any) {
+      alert(`Failed to send email: ${e.message}`);
+    } finally {
+      setSendingEmailPlayerId(null);
+    }
+  };
+
+  const removePlayer = async (person: RosterItem) => {
+    if (!confirm(`Are you sure you want to remove ${person.name} from this event?`)) return;
+    try {
+      const res = await fetch('/api/delete-participant', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ playerId: person.id, eventId: selectedEventId })
+      });
+      if (res.ok) {
+        fetchRoster();
+      } else {
+        const text = await res.text();
+        alert(`Failed to remove player: ${text}`);
+      }
+    } catch (e: any) {
+      alert(`Failed to remove player: ${e.message}`);
+    }
+  };
+
+  const confirmed = roster.filter((r) => r.registrationStatus !== "Waitlisted");
+  const waiting = roster.filter((r) => r.registrationStatus === "Waitlisted");
+  const arrived = confirmed.filter((r) => r.status === "Checked In");
+  const groups: Record<RosterFilter, RosterItem[]> = { all: roster, due: confirmed.filter((r) => r.status !== "Checked In"), arrived, waiting };
+  const wanted = search.trim().toLowerCase();
+  const wantedDigits = wanted.replace(/\D/g, "");
+  const shown = groups[filter].filter((p) =>
+    !wanted || p.name.toLowerCase().includes(wanted) || p.email.toLowerCase().includes(wanted) ||
+    (wantedDigits.length >= 3 && (p.phone ?? "").replace(/\D/g, "").includes(wantedDigits)));
   const currentEvent = events.find(e => e.id === selectedEventId);
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
       
-      <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-800 mb-2">
-            Dashboard 👋
-          </h1>
-          <p className="text-slate-500 font-medium text-lg">
-            Select an event to view its roster.
-          </p>
-        </div>
-        
-        {events.length > 0 && (
-          <div className="w-full md:w-64">
-            <label className="block text-sm font-bold text-slate-500 mb-1 uppercase tracking-wider">Selected Event</label>
-            <select 
-              value={selectedEventId}
-              onChange={(e) => setSelectedEventId(e.target.value)}
-              className="w-full bg-white border border-brand-purple/20 focus:border-brand-purple focus:ring-brand-purple/10 rounded-xl px-4 py-3 font-semibold text-brand-purple focus:outline-none focus:ring-2 transition-all shadow-sm"
-            >
-              {events.map(e => (
-                <option key={e.id} value={e.id}>{e.name} {e.isActive ? '(Active)' : ''}</option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <div className="bg-white rounded-[2rem] p-6 border border-brand-purple/10 shadow-[0_8px_30px_rgba(58,26,93,0.04)] flex items-center gap-5">
-          <div className="w-14 h-14 bg-brand-purple/10 rounded-2xl flex items-center justify-center border border-brand-purple/20">
-            <Users className="w-6 h-6 text-brand-purple" />
-          </div>
-          <div>
-            <p className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-1">Total Registered</p>
-            <p className="text-3xl font-black text-slate-800">{roster.length}</p>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-[2rem] p-6 border border-slate-200/60 shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex items-center gap-5">
-          <div className="w-14 h-14 bg-emerald-50 rounded-2xl flex items-center justify-center border border-emerald-100">
-            <CheckCircle className="w-6 h-6 text-emerald-500" />
-          </div>
-          <div>
-            <p className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-1">Checked In</p>
-            <p className="text-3xl font-black text-slate-800">{checkedInCount}</p>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3 justify-center">
-          <button
-            onClick={fetchRoster}
-            disabled={loading || !selectedEventId}
-            className="flex items-center justify-center gap-2 px-6 py-4 bg-white hover:bg-slate-50 disabled:opacity-50 text-brand-purple rounded-2xl font-bold transition-all border border-slate-200 shadow-sm"
-          >
-            <RefreshCw className={`w-5 h-5 ${loading ? "animate-spin text-brand-purple" : "text-brand-purple/60"}`} />
-            Refresh Roster
+      {currentEvent ? (
+        <SessionHeader
+          events={events}
+          event={currentEvent}
+          onSelect={(id) => { if (id === selectedEventId) return; setFilter("all"); setSearch(""); setRoster([]); setSelectedEventId(id); }}
+          confirmed={confirmed.length}
+          waiting={waiting.length}
+          checkedIn={arrived.length}
+        />
+      ) : !loading && !error && (
+        <section className="bg-[#24134A] text-white rounded-2xl p-7 sm:p-10">
+          <h1 className="rh-title text-3xl sm:text-4xl leading-tight">No sessions yet</h1>
+          <p className="text-white/75 mt-2 mb-6">Create your first session and players can start registering.</p>
+          <button type="button" onClick={() => onOpenTab("events")} className="h-12 px-5 inline-flex items-center gap-2 rounded-xl bg-[#ECD975] hover:bg-[#F3E59A] text-[#24134A] text-[15px] font-bold transition-colors">
+            <Plus className="w-5 h-5" /> Create a session
           </button>
-
-          <button
-            onClick={() => {
-              if (selectedEventId) {
-                window.location.href = `/api/admin/export?eventId=${selectedEventId}`;
-              }
-            }}
-            disabled={!selectedEventId}
-            className="flex items-center justify-center gap-2 px-6 py-4 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-700 rounded-2xl font-bold transition-all border border-emerald-100 shadow-sm"
-          >
-            <Download className="w-5 h-5" />
-            Download CSV & QR Codes
-          </button>
-        </div>
-      </div>
+        </section>
+      )}
 
       {error ? (
-        <div className="p-6 bg-rose-50 border border-rose-200 rounded-[2rem] text-center shadow-sm">
-          <XCircle className="w-10 h-10 text-rose-500 mx-auto mb-3" />
-          <p className="text-rose-600 font-bold">{error}</p>
+        <div className="mt-5 p-6 bg-white border border-rose-200 rounded-2xl text-center">
+          <XCircle className="w-9 h-9 text-rose-500 mx-auto mb-3" />
+          <p className="text-rose-700 font-semibold">{error}</p>
+          <button type="button" onClick={() => (selectedEventId ? fetchRoster() : fetchEvents())} className="mt-4 h-10 px-4 rounded-lg border border-slate-200 text-sm font-semibold text-[#3B2470] hover:bg-slate-50">Try again</button>
         </div>
-      ) : (
-        <div className="bg-white border border-slate-200/80 rounded-[2rem] overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-          <div className="px-6 py-5 border-b border-slate-100 bg-white flex flex-wrap justify-between items-center gap-3">
-            <h2 className="text-lg font-black text-slate-800">Live Roster</h2>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  fetchReconcilePayments();
-                  setIsReconcileModalOpen(true);
-                }}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold transition-all border border-indigo-100 shadow-sm"
-              >
-                <CreditCard className="w-3.5 h-3.5" />
-                Payment Audit
+      ) : currentEvent && (
+        <section aria-label="Players" className="mt-5 bg-white border border-slate-200 rounded-2xl overflow-hidden">
+          <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-3 flex flex-wrap items-center gap-x-2 gap-y-3">
+            <h2 className="text-lg font-bold text-[#24134A] mr-auto">Players</h2>
+            <button type="button" onClick={() => setIsAddModalOpen(true)} className="sm:order-last h-10 px-4 inline-flex items-center gap-1.5 rounded-lg bg-[#3B2470] hover:bg-[#24134A] text-white text-sm font-semibold transition-colors">
+              <Plus className="w-4 h-4" /> Add player
+            </button>
+            <div className="w-full sm:w-auto grid grid-cols-3 sm:flex gap-2 sm:gap-1">
+              <button type="button" onClick={fetchRoster} disabled={loading} className={rosterTool}>
+                <RefreshCw className={`w-4 h-4 hidden sm:block ${loading ? "animate-spin" : ""}`} /> Refresh
               </button>
-              <button
-                onClick={() => setIsAddModalOpen(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-brand-purple hover:bg-brand-purple/90 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
-              >
-                + Add Participant
+              <button type="button" onClick={() => { fetchReconcilePayments(); setIsReconcileModalOpen(true); }} title="Match online payments to players" className={rosterTool}>
+                <CreditCard className="w-4 h-4 hidden sm:block" /> Payments
               </button>
+              <a href={`/api/admin/export?eventId=${selectedEventId}`} title="Player list (CSV) and QR codes" className={rosterTool}>
+                <Download className="w-4 h-4 hidden sm:block" /> Download
+              </a>
             </div>
           </div>
+          <div className="px-4 sm:px-6 border-b border-slate-200 flex flex-col-reverse lg:flex-row lg:items-end justify-between gap-x-6 gap-y-2">
+            <div role="group" aria-label="Show" className="flex gap-2.5 min-[400px]:gap-4 sm:gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {ROSTER_FILTERS.map(({ id, label }) => (
+                <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter === id}
+                  className={`h-11 shrink-0 border-b-[3px] text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${filter === id ? "border-[#3B2470] text-[#24134A]" : "border-transparent text-slate-500 hover:text-[#24134A]"}`}>
+                  {label} <span className="tabular-nums font-medium">{groups[id].length}</span>
+                </button>
+              ))}
+            </div>
+            <label className="relative block lg:w-72 lg:mb-2.5">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search players" placeholder="Name, email or phone"
+                className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-base sm:text-sm placeholder:text-slate-500 focus:outline-none focus:border-[#3B2470] focus:ring-2 focus:ring-[#3B2470]/15" />
+            </label>
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+            <table className="block md:table w-full text-left text-sm">
+              <thead className="hidden md:table-header-group text-slate-500 border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs">Participant</th>
-                  <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs hidden md:table-cell">Details</th>
-                  <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs">Status</th>
-                  <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs hidden sm:table-cell">Check-in / Action</th>
+                  <th scope="col" className="px-6 py-3 font-medium text-[13px]">Player</th>
+                  <th scope="col" className="px-6 py-3 font-medium text-[13px] hidden lg:table-cell">Details</th>
+                  <th scope="col" className="px-6 py-3 font-medium text-[13px]">Status</th>
+                  <th scope="col" className="px-6 py-3 font-medium text-[13px]">Contact</th>
+                  <th scope="col" className="px-6 py-3 font-medium text-[13px] text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="block md:table-row-group divide-y divide-slate-100">
                 {loading && roster.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-6 py-16 text-center">
+                  <tr className="block md:table-row">
+                    <td colSpan={5} className="block md:table-cell px-6 py-16 text-center">
                       <Loader2 className="w-10 h-10 text-brand-purple animate-spin mx-auto mb-4" />
                       <p className="text-brand-purple/70 font-medium">Loading participants...</p>
                     </td>
                   </tr>
-                ) : roster.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-6 py-16 text-center text-slate-500 font-medium">
-                      <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <Users className="w-8 h-8 text-slate-400" />
-                      </div>
-                      No participants registered for this event yet.
+                ) : shown.length === 0 ? (
+                  <tr className="block md:table-row">
+                    <td colSpan={5} className="block md:table-cell px-6 py-14 text-center text-slate-600 font-medium">
+                      {roster.length === 0 ? "No one has registered for this session yet." : wanted ? `No player matches "${search.trim()}".` : "No players in this list."}
                     </td>
                   </tr>
                 ) : (
-                  roster.map((person, i) => (
-                    <tr key={i} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="px-6 py-5">
+                  shown.map((person) => {
+                    const contacts = readContacts(person.email, person.phone);
+                    const waitlisted = person.registrationStatus === "Waitlisted";
+                    const takesPayment = currentEvent?.requiresPayment !== false && (currentEvent?.amount ?? 0) > 0;
+                    const busy = paymentLinkPlayerId === person.id || promotingPlayerId === person.id;
+                    return (
+                    <tr key={person.id} className="flex flex-wrap gap-x-2 px-4 py-4 md:table-row hover:bg-slate-50/80 transition-colors">
+                      <td className="grow basis-[60%] min-w-0 md:table-cell md:px-6 md:py-4 md:align-middle">
                         <div className="font-bold text-slate-800 text-base">{person.name}</div>
-                        <div className="text-slate-500 text-xs font-medium mt-1">{person.email}</div>
+                        <div className="text-slate-500 text-xs font-medium mt-0.5 [overflow-wrap:anywhere]">{person.email}</div>
                       </td>
-                      <td className="px-6 py-5 hidden md:table-cell text-xs text-slate-500 font-medium space-y-1.5">
-                        <div className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-indigo-400"/> <span className="text-slate-700">{person.phone || '-'}</span></div>
-                        <div className="flex items-center gap-1.5"><Trophy className="w-3.5 h-3.5 text-amber-400"/> <span className="text-slate-700">{person.proficiency || '-'}</span></div>
-                        <div className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-sky-400"/> <span className="text-slate-700">{person.duration || '-'}</span></div>
-                        <div className="flex items-center gap-1.5"><Zap className="w-3.5 h-3.5 text-emerald-400"/> <span className="text-slate-700">{person.shoes || '-'}</span></div>
-                      </td>
-                      <td className="px-6 py-5">
-                        {person.registrationStatus === "Waitlisted" ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-600 border border-amber-100 shadow-sm">
-                            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                            Waitlisted
-                          </span>
-                        ) : person.status === "Checked In" ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-600 border border-emerald-100 shadow-sm">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                            Checked In
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 shadow-sm">
-                            <span className="w-2 h-2 rounded-full bg-slate-400"></span>
-                            Confirmed (Pending)
-                          </span>
+                      <td className="hidden lg:table-cell px-6 py-4 align-middle text-xs text-slate-500 font-medium leading-5">
+                        <div className="text-slate-700">{person.phone || "No phone"}</div>
+                        {[person.proficiency, person.duration].some((v) => v && v !== "Unknown") && (
+                          <div>{[person.proficiency, person.duration].filter((v) => v && v !== "Unknown").join(" · ")}</div>
                         )}
-                        {currentEvent?.requiresPayment !== false && (currentEvent?.amount ?? 0) > 0 && (
-                          <div className="mt-1.5 flex items-center gap-1.5">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide ${
-                              person.paymentStatus === "Paid" 
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200" 
-                                : "bg-amber-50 text-amber-700 border border-amber-200"
-                            }`}>
-                              {person.paymentStatus === "Paid" ? "✓ Paid" : "Payment Pending"}
-                            </span>
+                        {person.shoes && person.shoes !== "Unknown" && <div>Shoes: {person.shoes}</div>}
+                      </td>
+                      <td className="md:table-cell md:px-6 md:py-4 md:align-middle text-right md:text-left">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border whitespace-nowrap ${
+                          waitlisted ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : person.status === "Checked In" ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-slate-50 text-slate-600 border-slate-200"
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${waitlisted ? "bg-amber-500" : person.status === "Checked In" ? "bg-emerald-500" : "bg-slate-400"}`} />
+                          {waitlisted ? "Waiting list" : person.status === "Checked In" ? "Checked in" : "Confirmed"}
+                        </span>
+                        {person.checkInTime && !waitlisted && (
+                          <div className="text-xs text-slate-500 font-medium mt-1">{new Date(person.checkInTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
+                        )}
+                        {takesPayment && (
+                          <div className={`text-xs font-semibold mt-1 ${person.paymentStatus === "Paid" ? "text-emerald-700" : "text-amber-700"}`}>
+                            {person.paymentStatus === "Paid" ? "Paid" : "Payment pending"}
                           </div>
                         )}
                       </td>
-                      <td className="px-6 py-5 hidden sm:table-cell text-slate-600 font-medium text-sm">
-                        {person.registrationStatus === "Waitlisted" ? (
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              disabled={paymentLinkPlayerId === person.id || promotingPlayerId === person.id}
-                              onClick={async () => {
-                                const amount = currentEvent?.amount ?? 150;
-                                if (!confirm(`Send payment link email to ${person.name} (${person.email})?\n\nThey will receive an email to pay ₹${amount} via Razorpay to confirm their spot.`)) return;
-                                setPaymentLinkPlayerId(person.id);
-                                try {
-                                  const res = await fetch('/api/admin/send-payment-link', {
-                                    method: 'POST',
-                                    headers: {
-                                      'Content-Type': 'application/json'
-                                    },
-                                    body: JSON.stringify({ playerId: person.id, eventId: selectedEventId })
-                                  });
-                                  const data = await res.json();
-                                  if (data.success) {
-                                    if (navigator.clipboard && data.checkoutLink) {
-                                      try { await navigator.clipboard.writeText(data.checkoutLink); } catch (_) {}
-                                    }
-                                    alert(`Payment link emailed to ${person.email}!\n\nLink copied to clipboard:\n${data.checkoutLink}\n\n(You can also share this directly on WhatsApp)`);
-                                  } else {
-                                    alert(`Failed to send payment link: ${data.error}`);
-                                  }
-                                } catch (e: any) {
-                                  alert(`Failed to send payment link: ${e.message}`);
-                                } finally {
-                                  setPaymentLinkPlayerId(null);
-                                }
-                              }}
-                              className="bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50"
-                              title="Email payment link to player (they pay online to confirm)"
-                            >
-                              {paymentLinkPlayerId === person.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <CreditCard className="w-3.5 h-3.5" />
-                              )}
-                              <span>Send Payment Link</span>
+                      <td className="grow mt-3 md:mt-0 md:table-cell md:px-6 md:py-4 md:align-middle">
+                        <ContactPlayer
+                          name={person.name}
+                          contacts={contacts}
+                          subject={currentEvent ? `RacketHeads Kochi: ${currentEvent.name}` : "RacketHeads Kochi"}
+                          message={`Hi ${person.name}, this is RacketHeads Kochi${currentEvent ? ` about ${currentEvent.name}` : ""}. `}
+                        />
+                      </td>
+                      <td className="mt-3 md:mt-0 md:table-cell md:px-6 md:py-4 md:align-middle">
+                        <div className="flex items-center justify-end gap-2">
+                          {waitlisted && takesPayment && (
+                            <button disabled={busy || !contacts.email} onClick={() => sendPaymentLink(person)} title={contacts.email ? "Email a payment link" : "Needs an email address"} className="h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-brand-purple text-xs font-bold whitespace-nowrap transition-colors disabled:opacity-50">
+                              {paymentLinkPlayerId === person.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
+                              Payment link
                             </button>
-
-                            <button
-                              disabled={paymentLinkPlayerId === person.id || promotingPlayerId === person.id}
-                              onClick={async () => {
-                                const confirmed = confirm(
-                                  `Directly confirm ${person.name} without online payment?\n\n` +
-                                  `• Promotes status to Confirmed\n` +
-                                  `• Marks payment as Paid (Cash / Offline)\n` +
-                                  `• Instantly emails check-in QR code ticket\n\n` +
-                                  `Click OK to proceed, or Cancel to abort.`
-                                );
-                                if (!confirmed) return;
-
-                                setPromotingPlayerId(person.id);
-                                try {
-                                  const res = await fetch('/api/promote', {
-                                    method: 'POST',
-                                    headers: {
-                                      'Content-Type': 'application/json'
-                                    },
-                                    body: JSON.stringify({ playerId: person.id, eventId: selectedEventId, markPaid: true })
-                                  });
-                                  if (res.ok) {
-                                    fetchRoster();
-                                    alert(`${person.name} has been confirmed and their QR ticket was emailed!`);
-                                  } else {
-                                    const text = await res.text();
-                                    alert(`Failed to confirm player: ${text}`);
-                                  }
-                                } catch (e: any) {
-                                  alert(`Failed to confirm player: ${e.message}`);
-                                } finally {
-                                  setPromotingPlayerId(null);
-                                }
-                              }}
-                              className="bg-brand-purple/10 text-brand-purple hover:bg-brand-purple hover:text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1 disabled:opacity-50"
-                              title="Directly confirm player and email ticket (Cash / Complimentary)"
-                            >
-                              {promotingPlayerId === person.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <CheckCircle className="w-3.5 h-3.5" />
-                              )}
-                              <span>Direct Confirm</span>
-                            </button>
-                          </div>
-                        ) : person.checkInTime ? (
-                          <span>{new Date(person.checkInTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-                        ) : (
-                          <span className="text-slate-400">-</span>
-                        )}
-                        <button
-                          disabled={sendingEmailPlayerId === person.id}
-                          onClick={async () => {
-                            if (!confirm(`Resend confirmation email with QR code ticket to ${person.name} (${person.email})?`)) return;
-                            setSendingEmailPlayerId(person.id);
-                            try {
-                              const res = await fetch('/api/admin/resend-email', {
-                                method: 'POST',
-                                headers: {
-                                  'Content-Type': 'application/json'
-                                },
-                                body: JSON.stringify({ playerId: person.id, eventId: selectedEventId })
-                              });
-                              const data = await res.json();
-                              if (data.success) {
-                                alert(`Email sent successfully to ${person.email}!`);
-                              } else {
-                                alert(`Failed to send email: ${data.error}`);
-                              }
-                            } catch (e: any) {
-                              alert(`Failed to send email: ${e.message}`);
-                            } finally {
-                              setSendingEmailPlayerId(null);
-                            }
-                          }}
-                          className="ml-2 p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition-colors inline-flex items-center justify-center disabled:opacity-50"
-                          title="Resend Ticket & Email"
-                        >
-                          {sendingEmailPlayerId === person.id ? (
-                            <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
-                          ) : (
-                            <Mail className="w-4 h-4" />
                           )}
-                        </button>
-                        <button
-                          onClick={async () => {
-                            if (!confirm(`Are you sure you want to remove ${person.name} from this event?`)) return;
-                            try {
-                              const res = await fetch('/api/delete-participant', {
-                                method: 'POST',
-                                headers: {
-                                  'Content-Type': 'application/json'
-                                },
-                                body: JSON.stringify({ playerId: person.id, eventId: selectedEventId })
-                              });
-                              if (res.ok) {
-                                fetchRoster();
-                              } else {
-                                const text = await res.text();
-                                alert(`Failed to remove player: ${text}`);
-                              }
-                            } catch (e: any) {
-                              alert(`Failed to remove player: ${e.message}`);
-                            }
-                          }}
-                          className="ml-3 p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition-colors inline-flex items-center justify-center"
-                          title="Remove Participant"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                          {waitlisted ? (
+                            <button disabled={busy} onClick={() => directConfirm(person)} title="Give this player a confirmed spot" className="h-9 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-purple hover:bg-brand-purple-deep text-white text-xs font-bold whitespace-nowrap transition-colors disabled:opacity-50">
+                              {promotingPlayerId === person.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                              Confirm
+                            </button>
+                          ) : (
+                            <button disabled={sendingEmailPlayerId === person.id || !contacts.email} onClick={() => resendTicket(person)} title={contacts.email ? "Send the QR ticket again by email" : "Needs an email address"} className="h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-brand-purple text-xs font-bold whitespace-nowrap transition-colors disabled:opacity-50">
+                              {sendingEmailPlayerId === person.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
+                              Send ticket
+                            </button>
+                          )}
+                          <button onClick={() => removePlayer(person)} title={`Remove ${person.name}`} aria-label={`Remove ${person.name}`} className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
       )}
 
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
-          <div className="bg-white rounded-[2rem] w-full max-w-md p-6 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <button onClick={() => setIsAddModalOpen(false)} className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors">
-              <XCircle className="w-6 h-6" />
-            </button>
-            <h3 className="text-xl font-black text-brand-purple mb-1">Add Player Manually</h3>
-            <p className="text-sm font-medium text-slate-500 mb-6">Force add a player to this event, bypassing limits.</p>
-            
-            <form onSubmit={async (e) => {
+        <Dialog title="Add player" note="They get a confirmed spot, even if the session is full." onClose={() => setIsAddModalOpen(false)} clickAwayCloses={false}
+          footer={<>
+            <button type="button" onClick={() => setIsAddModalOpen(false)} className={plainButton}>Cancel</button>
+            <button type="submit" form="add-player" disabled={isAdding} className={primaryButton}>{isAdding && <Loader2 className="w-4 h-4 animate-spin" />}Add player</button>
+          </>}>
+          <form id="add-player" onSubmit={async (e) => {
               e.preventDefault();
               setIsAdding(true);
               try {
@@ -954,45 +776,16 @@ function DashboardView() {
                 setIsAdding(false);
               }
             }} className="space-y-4">
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Full Name</label>
-                <input required type="text" value={addFormData.name} onChange={e => setAddFormData({...addFormData, name: e.target.value})} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-purple focus:bg-white transition-all font-medium text-slate-700" placeholder="John Doe" />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Email</label>
-                <input required type="email" value={addFormData.email} onChange={e => setAddFormData({...addFormData, email: e.target.value})} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-purple focus:bg-white transition-all font-medium text-slate-700" placeholder="john@example.com" />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Phone (Optional)</label>
-                <input type="text" value={addFormData.phone} onChange={e => setAddFormData({...addFormData, phone: e.target.value})} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-purple focus:bg-white transition-all font-medium text-slate-700" placeholder="+91 9876543210" />
-              </div>
-              
-              <button disabled={isAdding} type="submit" className="w-full mt-2 bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-4 rounded-xl transition-all shadow-sm flex justify-center items-center gap-2">
-                {isAdding ? <Loader2 className="w-5 h-5 animate-spin" /> : <CalendarPlus className="w-5 h-5" />}
-                {isAdding ? "Adding..." : "Add to Event Roster"}
-              </button>
-            </form>
-          </div>
-        </div>
+            <Field label="Name"><input required value={addFormData.name} onChange={(e) => setAddFormData({ ...addFormData, name: e.target.value })} autoComplete="off" className={inputStyle} /></Field>
+            <Field label="Email"><input required type="email" value={addFormData.email} onChange={(e) => setAddFormData({ ...addFormData, email: e.target.value })} autoComplete="off" className={inputStyle} /></Field>
+            <Field label="Phone or WhatsApp (optional)"><input type="tel" value={addFormData.phone} onChange={(e) => setAddFormData({ ...addFormData, phone: e.target.value })} autoComplete="off" className={inputStyle} /></Field>
+          </form>
+        </Dialog>
       )}
 
       {isReconcileModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
-          <div className="bg-white rounded-[2rem] w-full max-w-3xl p-6 sm:p-8 shadow-2xl relative max-h-[85vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
-            <button onClick={() => setIsReconcileModalOpen(false)} className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors">
-              <XCircle className="w-6 h-6" />
-            </button>
-            <div className="mb-4">
-              <div className="flex items-center gap-2 mb-1">
-                <CreditCard className="w-6 h-6 text-brand-purple" />
-                <h3 className="text-xl font-black text-brand-purple">Razorpay Payment Audit</h3>
-              </div>
-              <p className="text-sm font-medium text-slate-500">
-                Audits real-time captured payments from Razorpay to detect and recover any transactions missing from the player roster.
-              </p>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+        <Dialog wide title="Payments" note="Online payments from Razorpay, checked against this player list, so a paid player is never missed." onClose={() => setIsReconcileModalOpen(false)}>
+          <div className="space-y-3">
               {isFetchingReconcile ? (
                 <div className="py-16 text-center">
                   <Loader2 className="w-10 h-10 text-brand-purple animate-spin mx-auto mb-3" />
@@ -1091,935 +884,7 @@ function DashboardView() {
                 ))
               )}
             </div>
-            
-            <div className="mt-4 pt-4 border-t border-slate-100 flex justify-end">
-              <button 
-                onClick={() => setIsReconcileModalOpen(false)}
-                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function EventsView() {
-  const [events, setEvents] = useState<EventItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [name, setName] = useState("");
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
-  const [customTime, setCustomTime] = useState("");
-  const [venue, setVenue] = useState("");
-  const [customVenue, setCustomVenue] = useState("");
-  const [requiresPayment, setRequiresPayment] = useState(true);
-  const [amount, setAmount] = useState(150);
-  const [limit, setLimit] = useState(28);
-  const [waitlistThreshold, setWaitlistThreshold] = useState(6);
-  const [eventType, setEventType] = useState<'community' | 'doubles'>('community');
-  const [creating, setCreating] = useState(false);
-  
-  const VENUE_DATA: Record<string, { price: number; courts: number }> = {
-    "Pro Badminton Academy": { price: 350, courts: 4 },
-    "Prosmash Maradu": { price: 350, courts: 2 },
-    "Play 2 Win Kadavanthra": { price: 350, courts: 4 },
-    "Olympus Arena Thammanam": { price: 400, courts: 4 },
-    "Fitness Soul Kakkanad": { price: 340, courts: 4 },
-    "United Sports Center, Kakkanad": { price: 350, courts: 4 },
-    "Tiger Sports Center, Kakkanad": { price: 350, courts: 4 },
-    "Smash Arena, Kathrikadavu": { price: 350, courts: 4 },
-    "Smash Arena": { price: 350, courts: 4 },
-    "Feather Touch, Kathrikadavu": { price: 350, courts: 4 },
-    "Feather Touch": { price: 350, courts: 4 }
-  };
-
-  useEffect(() => {
-    const matchedVenueKey = Object.keys(VENUE_DATA).find(
-      key => key.toLowerCase() === venue.toLowerCase()
-    );
-    
-    if (matchedVenueKey) {
-      const vData = VENUE_DATA[matchedVenueKey];
-      setAmount(vData.price);
-      if (eventType === 'doubles') {
-        setLimit(vData.courts * 6);
-      }
-    }
-  }, [venue, eventType]);
-  
-  const [editingEventId, setEditingEventId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<{name: string, date: string, time: string, venue: string, participantLimit: number, waitlistThreshold: number, requiresPayment: boolean, amount: number, eventType: 'community' | 'doubles'}>({ name: "", date: "", time: "", venue: "", participantLimit: 0, waitlistThreshold: 6, requiresPayment: true, amount: 150, eventType: 'community' });
-
-  const fetchEvents = async () => {
-    try {
-      const res = await fetch(`/api/events?t=${Date.now()}`);
-      const data = await res.json();
-      if (data.success) {
-        setEvents(data.events);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchEvents();
-  }, []);
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const finalTime = time === "__custom__" ? customTime.trim() : time;
-    const finalVenue = venue === "__custom__" ? customVenue.trim() : venue;
-    if (!finalTime || !finalVenue) {
-      alert("Please enter both a valid time and venue.");
-      return;
-    }
-
-    setCreating(true);
-    try {
-      const res = await fetch('/api/events', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ name, date, time: finalTime, venue: finalVenue, requiresPayment, amount, participantLimit: limit, waitlistThreshold: eventType === 'doubles' ? 0 : waitlistThreshold, eventType, isActive: true })
-      });
-      if (res.ok) {
-        setName("");
-        setDate("");
-        setTime("");
-        setCustomTime("");
-        setVenue("");
-        setCustomVenue("");
-        setRequiresPayment(true);
-        setAmount(150);
-        setLimit(28);
-        setWaitlistThreshold(6);
-        setEventType('community');
-        fetchEvents();
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const toggleActive = async (event: EventItem) => {
-    try {
-      await fetch('/api/events', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ id: event.id, isActive: !event.isActive })
-      });
-      fetchEvents();
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const toggleFeedbackActive = async (event: EventItem) => {
-    try {
-      await fetch('/api/events', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ id: event.id, isFeedbackOpen: !event.isFeedbackOpen })
-      });
-      fetchEvents();
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleEditSave = async (event: EventItem) => {
-    try {
-      const res = await fetch('/api/events', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ 
-          id: event.id, 
-          name: editForm.name,
-          date: editForm.date,
-          time: editForm.time,
-          venue: editForm.venue,
-          requiresPayment: editForm.requiresPayment,
-          amount: editForm.amount,
-          participantLimit: editForm.participantLimit,
-          waitlistThreshold: editForm.eventType === 'doubles' ? 0 : editForm.waitlistThreshold,
-          eventType: editForm.eventType
-        })
-      });
-      if (res.ok) {
-        setEditingEventId(null);
-        fetchEvents();
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleDelete = async (event: EventItem) => {
-    if (!window.confirm(`Are you sure you want to delete the event "${event.name}"?`)) return;
-    try {
-      await fetch(`/api/events?id=${event.id}`, {
-        method: 'DELETE'
-      });
-      fetchEvents();
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const selectedVenueData = venue ? VENUE_DATA[venue] : null;
-
-  return (
-    <div className="animate-in fade-in slide-in-from-bottom-2 duration-200 grid grid-cols-1 lg:grid-cols-12 gap-8 w-full items-start">
-      
-      {/* Left Column: Create Event Form */}
-      <div className="lg:col-span-5 xl:col-span-4 min-w-0">
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
-          <div className="mb-5">
-            <h2 className="text-base font-bold text-slate-900 tracking-tight">Create Event</h2>
-            <p className="text-xs text-slate-500 mt-0.5">Schedule a new badminton session.</p>
-          </div>
-
-          <form onSubmit={handleCreate} className="space-y-4">
-            
-            {/* Session Type Segmented Control */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Session Type</label>
-              <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEventType('community');
-                    setLimit(28);
-                    setWaitlistThreshold(6);
-                  }}
-                  className={`py-2 px-3 rounded-lg transition-all text-center ${
-                    eventType === 'community'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Community Session
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEventType('doubles');
-                    const matchedVenueKey = Object.keys(VENUE_DATA).find(
-                      key => key.toLowerCase() === venue.toLowerCase()
-                    );
-                    if (matchedVenueKey) {
-                      setLimit(VENUE_DATA[matchedVenueKey].courts * 6);
-                    } else {
-                      setLimit(24);
-                    }
-                    setWaitlistThreshold(0);
-                  }}
-                  className={`py-2 px-3 rounded-lg transition-all text-center ${
-                    eventType === 'doubles'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Doubles Match
-                </button>
-              </div>
-            </div>
-
-            {/* Event Name */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Event Name</label>
-              <input
-                required
-                type="text"
-                value={name}
-                onChange={e => setName(e.target.value)}
-                placeholder="e.g. Sunday Morning Bash"
-                className="w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all"
-              />
-            </div>
-
-            {/* Date & Time (2 Cols) */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Date</label>
-                <input
-                  required
-                  type="date"
-                  value={date}
-                  onChange={e => setDate(e.target.value)}
-                  className="w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium text-slate-900 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Time</label>
-                <select
-                  required
-                  value={time}
-                  onChange={e => setTime(e.target.value)}
-                  className="w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium text-slate-900 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all cursor-pointer"
-                >
-                  <option value="" disabled>Select time...</option>
-                  <option value="6:00 AM - 8:00 AM">6:00 AM - 8:00 AM</option>
-                  <option value="7:00 AM - 9:00 AM">7:00 AM - 9:00 AM</option>
-                  <option value="8:00 AM - 10:00 AM">8:00 AM - 10:00 AM</option>
-                  <option value="9:00 AM - 11:00 AM">9:00 AM - 11:00 AM</option>
-                  <option value="5:00 PM - 7:00 PM">5:00 PM - 7:00 PM</option>
-                  <option value="5:00 PM - 8:00 PM">5:00 PM - 8:00 PM</option>
-                  <option value="6:00 PM - 8:00 PM">6:00 PM - 8:00 PM</option>
-                  <option value="7:00 PM - 9:00 PM">7:00 PM - 9:00 PM</option>
-                  <option value="8:00 PM - 10:00 PM">8:00 PM - 10:00 PM</option>
-                  <option value="9:00 PM - 10:00 PM">9:00 PM - 10:00 PM</option>
-                  <option value="9:00 PM - 11:00 PM">9:00 PM - 11:00 PM</option>
-                  <option value="__custom__">+ Custom Time...</option>
-                </select>
-                {time === "__custom__" && (
-                  <input
-                    required
-                    type="text"
-                    value={customTime}
-                    onChange={e => setCustomTime(e.target.value)}
-                    placeholder="e.g. 4:30 PM - 6:30 PM"
-                    className="mt-2 w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-brand-purple/30 rounded-xl px-3 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all"
-                  />
-                )}
-              </div>
-            </div>
-
-            {/* Venue */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Venue</label>
-              <select
-                required
-                value={venue}
-                onChange={e => setVenue(e.target.value)}
-                className="w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all cursor-pointer"
-              >
-                <option value="" disabled>Select a venue...</option>
-                <option value="Pro Badminton Academy">Pro Badminton Academy</option>
-                <option value="Prosmash Maradu">Prosmash Maradu</option>
-                <option value="Play 2 Win Kadavanthra">Play 2 Win Kadavanthra</option>
-                <option value="Olympus Arena Thammanam">Olympus Arena Thammanam</option>
-                <option value="Fitness Soul Kakkanad">Fitness Soul Kakkanad</option>
-                <option value="United Sports Center, Kakkanad">United Sports Center, Kakkanad</option>
-                <option value="Tiger Sports Center, Kakkanad">Tiger Sports Center, Kakkanad</option>
-                <option value="Smash Arena, Kathrikadavu">Smash Arena, Kathrikadavu</option>
-                <option value="Feather Touch, Kathrikadavu">Feather Touch, Kathrikadavu</option>
-                <option value="__custom__">+ Custom Venue Location...</option>
-              </select>
-              {venue === "__custom__" && (
-                <input
-                  required
-                  type="text"
-                  value={customVenue}
-                  onChange={e => setCustomVenue(e.target.value)}
-                  placeholder="e.g. XYZ Sports Arena, Edappally"
-                  className="mt-2 w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-brand-purple/30 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all"
-                />
-              )}
-              {selectedVenueData && (
-                <p className="text-[11px] text-slate-500 font-medium mt-1">
-                  {selectedVenueData.courts} courts • Standard rate: ₹{selectedVenueData.price}
-                </p>
-              )}
-            </div>
-
-            {/* Limits (2 Cols) */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Player Limit</label>
-                <input
-                  required
-                  type="number"
-                  min="1"
-                  value={limit || ''}
-                  onChange={e => setLimit(e.target.value === '' ? 0 : parseInt(e.target.value))}
-                  className="w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium text-slate-900 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all"
-                />
-              </div>
-
-              {eventType !== 'doubles' ? (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Waitlist Threshold</label>
-                  <input
-                    required
-                    type="number"
-                    min="0"
-                    value={waitlistThreshold || ''}
-                    onChange={e => setWaitlistThreshold(e.target.value === '' ? 0 : parseInt(e.target.value))}
-                    className="w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium text-slate-900 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all"
-                  />
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">Waitlist</label>
-                  <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-400 flex items-center h-[38px]">
-                    Not used in doubles
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Requires Payment Toggle */}
-            <div className="pt-3 border-t border-slate-100">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-semibold text-slate-700 block">Requires Payment</span>
-                  <span className="text-[11px] text-slate-400">Collect fee upon registration</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setRequiresPayment(!requiresPayment)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none ${
-                    requiresPayment ? 'bg-brand-purple' : 'bg-slate-200'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
-                      requiresPayment ? 'translate-x-4' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {requiresPayment && (
-                <div className="mt-3">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Fee Amount (₹)</label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-sm font-semibold text-slate-400">
-                      ₹
-                    </span>
-                    <input
-                      required
-                      type="number"
-                      min="0"
-                      value={amount || ''}
-                      onChange={e => setAmount(e.target.value === '' ? 0 : parseInt(e.target.value))}
-                      className="w-full bg-slate-50/50 hover:bg-slate-50 focus:bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-sm font-medium text-slate-900 focus:outline-none focus:border-brand-purple focus:ring-1 focus:ring-brand-purple transition-all"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Submit Button */}
-            <button
-              disabled={creating}
-              type="submit"
-              className="w-full bg-brand-purple hover:bg-[#2A1244] text-white font-semibold py-2.5 px-4 rounded-xl transition-all shadow-xs active:scale-[0.99] disabled:opacity-60 text-sm mt-3 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {creating ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Creating...</span>
-                </>
-              ) : (
-                "Create Event"
-              )}
-            </button>
-          </form>
-        </div>
-      </div>
-
-      {/* Right Column: Active & Closed Events Tables */}
-      <div className="lg:col-span-7 xl:col-span-8 min-w-0 space-y-6">
-        {[
-          { title: "Active Events", data: events.filter(e => e.isActive), isClosed: false },
-          { title: "Closed Events", data: events.filter(e => !e.isActive), isClosed: true }
-        ].map((group, groupIdx) => {
-          if (group.isClosed && group.data.length === 0) return null;
-          return (
-            <div 
-              key={groupIdx} 
-              className={`bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-xs ${
-                group.isClosed ? 'opacity-80 hover:opacity-100 transition-opacity' : ''
-              }`}
-            >
-              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-900">{group.title}</h2>
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                    {group.data.length}
-                  </span>
-                </div>
-                {group.isClosed && (
-                  <span className="text-xs text-slate-400 font-medium">Archived</span>
-                )}
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50/60 text-slate-500 border-b border-slate-100 text-xs">
-                    <tr>
-                      <th className="px-5 py-3 font-semibold">Event Name</th>
-                      <th className="px-5 py-3 font-semibold">Date & Time</th>
-                      <th className="px-5 py-3 font-semibold">Venue</th>
-                      <th className="px-5 py-3 font-semibold">Capacity</th>
-                      <th className="px-5 py-3 font-semibold">Fee</th>
-                      <th className="px-5 py-3 font-semibold">Status</th>
-                      <th className="px-5 py-3 font-semibold">Feedback</th>
-                      <th className="px-5 py-3 font-semibold text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {loading ? (
-                      <tr>
-                        <td colSpan={8} className="px-6 py-8 text-center text-slate-400 font-medium text-xs">
-                          Loading events...
-                        </td>
-                      </tr>
-                    ) : group.data.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} className="px-6 py-8 text-center text-slate-400 font-medium text-xs">
-                          No {group.title.toLowerCase()} found.
-                        </td>
-                      </tr>
-                    ) : (
-                      group.data.map(event => (
-                        <tr key={event.id} className="hover:bg-slate-50/50 transition-colors">
-                          {editingEventId === event.id ? (
-                            <>
-                              <td className="px-5 py-3 space-y-1.5">
-                                <input 
-                                  type="text" 
-                                  value={editForm.name} 
-                                  onChange={e=>setEditForm({...editForm, name: e.target.value})} 
-                                  className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-medium focus:ring-1 focus:ring-brand-purple" 
-                                />
-                                <select 
-                                  value={editForm.eventType} 
-                                  onChange={e=>setEditForm({...editForm, eventType: e.target.value as any})} 
-                                  className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-medium focus:ring-1 focus:ring-brand-purple"
-                                >
-                                  <option value="community">Community</option>
-                                  <option value="doubles">Doubles Match</option>
-                                </select>
-                              </td>
-                              <td className="px-5 py-3 space-y-1.5">
-                                <input 
-                                  type="date" 
-                                  value={editForm.date} 
-                                  onChange={e=>setEditForm({...editForm, date: e.target.value})} 
-                                  className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-medium focus:ring-1 focus:ring-brand-purple" 
-                                />
-                                <input 
-                                  type="text" 
-                                  value={editForm.time} 
-                                  onChange={e=>setEditForm({...editForm, time: e.target.value})} 
-                                  placeholder="Time" 
-                                  className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-medium focus:ring-1 focus:ring-brand-purple" 
-                                />
-                              </td>
-                              <td className="px-5 py-3">
-                                <input 
-                                  type="text" 
-                                  value={editForm.venue} 
-                                  onChange={e=>setEditForm({...editForm, venue: e.target.value})} 
-                                  placeholder="Venue" 
-                                  className="w-[120px] bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-medium focus:ring-1 focus:ring-brand-purple" 
-                                />
-                              </td>
-                              <td className="px-5 py-3 space-y-1.5">
-                                <input 
-                                  type="number" 
-                                  value={editForm.participantLimit || ''} 
-                                  onChange={e=>setEditForm({...editForm, participantLimit: e.target.value === '' ? 0 : parseInt(e.target.value)})} 
-                                  placeholder="Limit" 
-                                  className="w-16 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-medium focus:ring-1 focus:ring-brand-purple" 
-                                  title="Participant Limit" 
-                                />
-                              </td>
-                              <td className="px-5 py-3 space-y-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setEditForm({...editForm, requiresPayment: !editForm.requiresPayment})}
-                                  className={`relative inline-flex h-4 w-8 items-center rounded-full transition-colors ${editForm.requiresPayment ? 'bg-brand-purple' : 'bg-slate-200'}`}
-                                >
-                                  <span className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${editForm.requiresPayment ? 'translate-x-4' : 'translate-x-0.5'}`} />
-                                </button>
-                                {editForm.requiresPayment && (
-                                  <input 
-                                    type="number" 
-                                    value={editForm.amount || ''} 
-                                    onChange={e=>setEditForm({...editForm, amount: e.target.value === '' ? 0 : parseInt(e.target.value)})} 
-                                    placeholder="Amt" 
-                                    className="w-16 bg-white border border-slate-200 rounded-lg px-2 py-0.5 text-xs font-medium focus:ring-1 focus:ring-brand-purple" 
-                                  />
-                                )}
-                              </td>
-                              <td className="px-5 py-3"></td>
-                              <td className="px-5 py-3"></td>
-                              <td className="px-5 py-3 text-right space-x-2">
-                                <button onClick={() => handleEditSave(event)} className="text-emerald-600 font-semibold text-xs hover:underline">Save</button>
-                                <button onClick={() => setEditingEventId(null)} className="text-slate-400 font-semibold text-xs hover:underline">Cancel</button>
-                              </td>
-                            </>
-                          ) : (
-                            <>
-                              <td className="px-5 py-3.5">
-                                <div className="font-semibold text-slate-900">{event.name}</div>
-                                <div className="text-[11px] font-medium text-slate-500 mt-0.5">
-                                  {event.eventType === 'doubles' ? 'Doubles Match' : 'Community Session'}
-                                </div>
-                              </td>
-                              <td className="px-5 py-3.5 whitespace-nowrap">
-                                <div className="text-xs font-medium text-slate-800">{event.date}</div>
-                                {event.time && <div className="text-[11px] text-slate-400 mt-0.5">{event.time}</div>}
-                              </td>
-                              <td className="px-5 py-3.5 text-xs text-slate-600">
-                                {event.venue || '-'}
-                              </td>
-                              <td className="px-5 py-3.5 whitespace-nowrap">
-                                <div className="text-xs font-semibold text-slate-800">
-                                  {event.confirmedCount ?? 0} <span className="text-slate-400 font-normal">/ {event.participantLimit}</span>
-                                </div>
-                                {event.eventType !== 'doubles' && (event.waitlistedCount ?? 0) > 0 && (
-                                  <div className="text-[10px] text-amber-600 font-medium mt-0.5">
-                                    {event.waitlistedCount} waitlisted
-                                  </div>
-                                )}
-                              </td>
-                              <td className="px-5 py-3.5 whitespace-nowrap text-xs font-semibold text-slate-700">
-                                {event.requiresPayment ?? true ? `₹${event.amount ?? 150}` : 'Free'}
-                              </td>
-                              <td className="px-5 py-3.5 whitespace-nowrap">
-                                <button
-                                  onClick={() => toggleActive(event)}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
-                                    event.isActive 
-                                      ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/50' 
-                                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200'
-                                  }`}
-                                >
-                                  <span className={`w-1.5 h-1.5 rounded-full ${event.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                                  {event.isActive ? 'Open' : 'Closed'}
-                                </button>
-                              </td>
-                              <td className="px-5 py-3.5 whitespace-nowrap">
-                                <button
-                                  onClick={() => toggleFeedbackActive(event)}
-                                  className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
-                                    event.isFeedbackOpen 
-                                      ? 'bg-purple-50 text-brand-purple hover:bg-purple-100 border border-purple-200/50' 
-                                      : 'bg-slate-100 text-slate-500 hover:bg-slate-200 border border-slate-200'
-                                  }`}
-                                >
-                                  {event.isFeedbackOpen ? 'Live' : 'Off'}
-                                </button>
-                              </td>
-                              <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                                <div className="flex items-center justify-end gap-1">
-                                  <button 
-                                    onClick={() => {
-                                      setEditingEventId(event.id);
-                                      setEditForm({
-                                        name: event.name, 
-                                        date: event.date, 
-                                        time: event.time || "",
-                                        venue: event.venue || "",
-                                        requiresPayment: event.requiresPayment ?? true,
-                                        amount: event.amount ?? 150,
-                                        participantLimit: event.participantLimit,
-                                        waitlistThreshold: event.eventType === 'doubles' ? 0 : ((event as any).waitlistThreshold ?? 6),
-                                        eventType: event.eventType || 'community'
-                                      });
-                                    }} 
-                                    className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
-                                    title="Edit"
-                                  >
-                                    <Edit2 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button 
-                                    onClick={() => handleDelete(event)} 
-                                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                                    title="Delete"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </td>
-                            </>
-                          )}
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-
-
-function MasterDBView() {
-  const [db, setDb] = useState<MasterDBItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [events, setEvents] = useState<EventItem[]>([]);
-  const [selectedEventId, setSelectedEventId] = useState("");
-  const [sendEmail, setSendEmail] = useState(false);
-  const [isImporting, setIsImporting] = useState(false);
-
-  const fetchDb = async () => {
-    try {
-      const res = await fetch('/api/master-db');
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        setDb(data);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDb();
-  }, []);
-
-  const handleOpenModal = async () => {
-    setIsModalOpen(true);
-    try {
-      const res = await fetch(`/api/events?t=${Date.now()}`);
-      const data = await res.json();
-      if (data.success && data.events.length > 0) {
-        setEvents(data.events);
-        setSelectedEventId(data.events[0].id);
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleImport = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedEventId || selectedIds.size === 0) return;
-    setIsImporting(true);
-    try {
-      const res = await fetch('/api/admin/import-participants', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          eventId: selectedEventId,
-          playerIds: Array.from(selectedIds),
-          sendEmail
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        alert(data.message);
-        setSelectedIds(new Set());
-        setIsModalOpen(false);
-      } else {
-        alert(`Error: ${data.error}`);
-      }
-    } catch (err: any) {
-      alert(`Error: ${err.message}`);
-    } finally {
-      setIsImporting(false);
-    }
-  };
-
-  const toggleSelection = (id: string) => {
-    const next = new Set(selectedIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelectedIds(next);
-  };
-
-  const toggleAll = () => {
-    if (selectedIds.size === db.length) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(db.map(p => p.id)));
-    }
-  };
-
-  const handleDeleteMaster = async (id: string, name: string) => {
-    if (!window.confirm(`Are you SURE you want to completely remove ${name} from the Master Database? This will erase all their past event history.`)) return;
-    
-    try {
-      const res = await fetch('/api/admin/delete-master', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerId: id })
-      });
-      const data = await res.json();
-      if (data.success) {
-        fetchDb();
-      } else {
-        alert(`Failed to delete: ${data.error}`);
-      }
-    } catch (err: any) {
-      alert(`Error: ${err.message}`);
-    }
-  };
-
-  return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
-      <div className="mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-800 mb-2">
-            Master Database
-          </h1>
-          <p className="text-slate-500 font-medium text-lg">
-            Complete history of all {db.length} registered players.
-          </p>
-        </div>
-      </div>
-
-      <div className="bg-white border border-slate-200/80 rounded-[2rem] overflow-hidden shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
-              <tr>
-                <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs w-10 text-center">
-                  <input
-                    type="checkbox"
-                    checked={db.length > 0 && selectedIds.size === db.length}
-                    onChange={toggleAll}
-                    className="w-4 h-4 text-brand-purple rounded border-slate-300 focus:ring-brand-purple"
-                  />
-                </th>
-                <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs">Player</th>
-                <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs">Contact</th>
-                <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs">First Seen</th>
-                <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs">Events Registered</th>
-                <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs">Events Attended</th>
-                <th className="px-6 py-4 font-bold uppercase tracking-wider text-xs text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr><td colSpan={6} className="px-6 py-16 text-center">Loading...</td></tr>
-              ) : (
-                db.map(person => (
-                  <tr key={person.id} className="hover:bg-slate-50/80 cursor-pointer" onClick={(e) => {
-                    // Prevent double toggle if clicking the checkbox directly
-                    if ((e.target as HTMLElement).tagName.toLowerCase() !== 'input') {
-                      toggleSelection(person.id);
-                    }
-                  }}>
-                    <td className="px-6 py-5 text-center">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(person.id)}
-                        onChange={() => toggleSelection(person.id)}
-                        className="w-4 h-4 text-brand-purple rounded border-slate-300 focus:ring-brand-purple"
-                      />
-                    </td>
-                    <td className="px-6 py-5">
-                      <div className="font-bold text-slate-800 text-base">{person.name}</div>
-                    </td>
-                    <td className="px-6 py-5">
-                      <div className="text-slate-700 font-medium">{person.phone}</div>
-                      <div className="text-slate-500 text-xs">{person.email}</div>
-                    </td>
-                    <td className="px-6 py-5 text-slate-600 font-medium text-sm">
-                      {new Date(person.firstSeen).toLocaleDateString()}
-                    </td>
-                    <td className="px-6 py-5 text-slate-800 font-bold text-center">
-                      {person.totalRegistrations}
-                    </td>
-                    <td className="px-6 py-5 text-emerald-600 font-bold text-center">
-                      {person.eventsAttended}
-                    </td>
-                    <td className="px-6 py-5 text-right">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteMaster(person.id, person.name);
-                        }}
-                        title="Delete from Master DB"
-                        className="p-2 rounded-xl text-rose-400 hover:text-rose-600 hover:bg-rose-50 transition-colors inline-flex items-center justify-center"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
-          <div className="bg-white rounded-[2rem] w-full max-w-md p-6 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <button onClick={() => setIsModalOpen(false)} className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors">
-              <XCircle className="w-6 h-6" />
-            </button>
-            <h3 className="text-xl font-black text-brand-purple mb-1">Import to Event</h3>
-            <p className="text-sm font-medium text-slate-500 mb-6">Select the destination event for {selectedIds.size} players.</p>
-            
-            <form onSubmit={handleImport} className="space-y-5">
-              <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1 mb-1 block">Target Event</label>
-                {events.length === 0 ? (
-                  <p className="text-rose-500 text-sm font-medium px-1">No events found. Create one first.</p>
-                ) : (
-                  <div className="relative">
-                    <select
-                      required
-                      value={selectedEventId}
-                      onChange={e => setSelectedEventId(e.target.value)}
-                      className="w-full appearance-none bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 font-semibold text-slate-800 pr-10 focus:outline-none focus:ring-2 focus:ring-brand-purple/20"
-                    >
-                      {events.map(ev => (
-                        <option key={ev.id} value={ev.id}>{ev.name} ({ev.isActive ? "Active" : "Paused"})</option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-5 h-5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
-                )}
-              </div>
-              
-              <label className="flex items-center gap-3 p-4 border border-slate-200 rounded-xl cursor-pointer hover:bg-slate-50 transition-colors">
-                <input
-                  type="checkbox"
-                  checked={sendEmail}
-                  onChange={(e) => setSendEmail(e.target.checked)}
-                  className="w-5 h-5 text-brand-purple rounded border-slate-300 focus:ring-brand-purple"
-                />
-                <div>
-                  <div className="font-bold text-slate-800">Send Welcome Emails</div>
-                  <div className="text-xs font-medium text-slate-500 mt-0.5">They will receive their QR code tickets.</div>
-                </div>
-              </label>
-
-              <button disabled={isImporting || events.length === 0} type="submit" className="w-full mt-2 bg-brand-purple hover:bg-[#2A1244] text-white font-bold py-4 rounded-xl transition-all shadow-md flex justify-center items-center gap-2">
-                {isImporting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Users className="w-5 h-5" />}
-                {isImporting ? "Importing..." : `Import ${selectedIds.size} Players`}
-              </button>
-            </form>
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );
@@ -2056,7 +921,9 @@ function GalleryView() {
 
   const processImageForUpload = async (file: File): Promise<File> => {
     const lower = file.name.toLowerCase();
-    const isHeic = lower.endsWith('.heic') || lower.endsWith('.heif');
+    // iPhone photos are sometimes named .jpg, so check the contents as well as the name
+    const head = new TextDecoder('latin1').decode(await file.slice(4, 12).arrayBuffer());
+    const isHeic = /\.(heic|heif)$/.test(lower) || /^ftyp(heic|heix|hevc|heim|heis|mif1|msf1)/.test(head);
 
     if (isHeic) {
       // 1. Try native browser decode (supported in Safari, macOS Chrome with system decoder)
@@ -2093,9 +960,9 @@ function GalleryView() {
           const blob = Array.isArray(converted) ? converted[0] : converted;
           return new File([blob], file.name.replace(/\.(heic|heif)$/i, '.jpg'), { type: 'image/jpeg' });
         } catch (e) {
-          // 3. Fallback: return original HEIC file; server Sharp will convert it seamlessly
-          console.warn("Client HEIC conversion failed, server Sharp will handle conversion:", e);
-          return file;
+          // The server can't read this format either, so don't save a photo nobody can open
+          console.warn('iPhone photo conversion failed:', e);
+          throw new Error(`${file.name} is an iPhone photo that could not be converted. Save it as a JPG and try again.`);
         }
       }
     }
@@ -2370,12 +1237,7 @@ function GalleryView() {
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
       <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 mb-8">
-        <h2 className="text-xl font-black text-slate-800 mb-2 flex items-center gap-2">
-          <ImageIcon className="w-5 h-5 text-brand-pink" /> Add Media to Gallery
-        </h2>
-        <p className="text-xs text-slate-500 mb-6 font-medium">
-          Upload local images/videos (single or bulk) or paste an Instagram Reel / Post link to embed community content directly.
-        </p>
+        <h2 className="text-xl font-bold text-[#24134A] mb-5">Add media to gallery</h2>
         <form onSubmit={handleAdd} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 items-end min-w-0">
             <div className="lg:col-span-2 min-w-0">
@@ -2638,6 +1500,8 @@ function FeedbackView() {
   const [loading, setLoading] = useState(true);
   const [selectedFeedback, setSelectedFeedback] = useState<any | null>(null);
   const [filterEventId, setFilterEventId] = useState<string>("ALL");
+  const [view, setView] = useState<"answers" | "graphs">("answers");
+  const chosen = filterEventId === "ALL" ? feedbacks : feedbacks.filter(f => f.eventId === filterEventId);
 
   const [events, setEvents] = useState<any[]>([]);
 
@@ -2738,14 +1602,10 @@ function FeedbackView() {
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-300">
-      <div className="mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-800 mb-2">
-            Player Feedback
-          </h1>
-          <p className="text-slate-500 font-medium text-lg">
-            Insights and suggestions from {feedbacks.length} players.
-          </p>
+          <h1 className="rh-title text-3xl sm:text-4xl leading-tight text-[#24134A]">Feedback</h1>
+          {!loading && <p className="text-[15px] text-slate-600 mt-0.5">{chosen.length} {chosen.length === 1 ? "answer" : "answers"}</p>}
         </div>
         
         <div className="flex items-center gap-2">
@@ -2754,226 +1614,70 @@ function FeedbackView() {
               loadSettings();
               setShowSettings(true);
             }}
-            className="bg-white border border-slate-200 rounded-xl px-4 py-2 font-bold text-slate-700 hover:text-brand-purple hover:border-brand-purple/30 transition-all flex items-center gap-2"
+            className={`${plainButton} !px-4`}
           >
-            <Settings className="w-4 h-4" /> Edit Question
+            <Settings className="w-4 h-4" /> Edit question
           </button>
           {!loading && feedbacks.length > 0 && (
             <select 
               value={filterEventId}
               onChange={(e) => setFilterEventId(e.target.value)}
-              className="bg-white border border-slate-200 rounded-xl px-4 py-2 font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-purple"
+              aria-label="Show feedback for" className={`${inputStyle} !w-auto min-w-0 flex-1 sm:flex-none`}
             >
-              <option value="ALL">All Events</option>
+              <option value="ALL">All events</option>
               {events.map(ev => (
-                <option key={ev.id} value={ev.id}>{ev.name}</option>
+                <option key={ev.id} value={ev.id}>{ev.name}, {short(ev.date)}</option>
               ))}
             </select>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {feedbacks.length > 0 && <ViewTabs value={view} onChange={setView} options={[["answers", "Answers"], ["graphs", "Graphs"]]} />}
+
+      {view === "graphs" && feedbacks.length > 0 ? <FeedbackGraphs feedbacks={chosen} events={events} /> : <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {loading ? (
           <div className="col-span-full py-12 text-center text-slate-500 font-bold">Loading feedbacks...</div>
         ) : feedbacks.length === 0 ? (
           <div className="col-span-full py-12 text-center text-slate-500 font-bold">No feedback received yet.</div>
+        ) : chosen.length === 0 ? (
+          <div className="col-span-full py-12 text-center text-slate-600">No feedback for this event yet.</div>
         ) : (
-          (filterEventId === "ALL" ? feedbacks : feedbacks.filter(f => f.eventId === filterEventId)).map(fb => (
-            <div key={fb.id} onClick={() => setSelectedFeedback(fb)} className="bg-white border border-slate-200/80 rounded-[2rem] p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer group">
-              <div className="flex justify-between items-start mb-4">
-                <div className="bg-amber-100 text-amber-700 px-3 py-1 rounded-full text-xs font-black flex items-center gap-1">
-                  <Star className="w-3 h-3 fill-amber-700" /> {fb.overallRating}/5
+          chosen.map(fb => (
+            <article key={fb.id} className="relative bg-white border border-slate-200 rounded-2xl p-5 flex flex-col hover:border-[#3B2470]/40 transition-colors">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-[#24134A]">{fb.playerName || "Anonymous"}</h2>
+                  <p className="text-sm text-slate-600">{[fb.eventName, new Date(fb.submittedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })].filter(Boolean).join(", ")}</p>
                 </div>
-                <div className="flex gap-2 text-right">
-                  <div>
-                    <div className="text-sm font-bold text-slate-800">{fb.playerName || "Anonymous"}</div>
-                    <div className="text-xs font-medium text-slate-400">
-                      {new Date(fb.submittedAt).toLocaleDateString()}
-                    </div>
-                  </div>
-                  <button
-                    onClick={(e) => handleDeleteFeedback(e, fb.id)}
-                    className="p-2 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition-colors self-start"
-                    title="Delete Feedback"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                <p className="shrink-0 flex items-center gap-1 text-sm font-bold text-[#24134A] tabular-nums"><Star className="w-4 h-4 fill-[#E8B931] text-[#E8B931]" aria-hidden="true" /> {fb.overallRating} of 5</p>
               </div>
-              
-              {fb.eventName && (
-                <div className="inline-block bg-brand-purple/5 text-brand-purple text-xs font-bold px-2 py-1 rounded-md mb-3">
-                  {fb.eventName}
-                </div>
-              )}
-              
-              <h3 className="font-bold text-slate-800 mb-1 truncate">"{fb.dynamicAnswer || fb.threeWords || 'No response'}"</h3>
-              <p className="text-slate-600 text-sm line-clamp-3 mb-4">{fb.enjoyedMost || 'No comment provided.'}</p>
-              
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-slate-500">
-                <span>NPS: {fb.nps}/10</span>
-                <span className="text-brand-purple group-hover:underline">Read Full Review &rarr;</span>
+              <p className="mt-3 mb-4 text-[15px] text-slate-700 line-clamp-3">{fb.enjoyedMost || fb.dynamicAnswer || fb.threeWords || "No comment."}</p>
+              <div className="mt-auto flex items-center justify-between">
+                {/* the button covers the whole card, so a click anywhere opens it */}
+                <button type="button" onClick={() => setSelectedFeedback(fb)} aria-label={`Read feedback from ${fb.playerName || "Anonymous"}`} className="text-sm font-semibold text-[#3B2470] after:absolute after:inset-0 after:rounded-2xl">Read all</button>
+                <button type="button" onClick={(e) => handleDeleteFeedback(e, fb.id)} title="Delete" aria-label={`Delete feedback from ${fb.playerName || "Anonymous"}`} className="relative z-10 w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors">
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
-            </div>
+            </article>
           ))
         )}
-      </div>
+      </div>}
 
-      {selectedFeedback && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
-          <div className="bg-white rounded-[2rem] w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 md:p-8 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-            <button onClick={() => setSelectedFeedback(null)} className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors z-10 bg-white">
-              <XCircle className="w-6 h-6" />
-            </button>
-            <h3 className="text-2xl font-black text-slate-800 mb-2">Detailed Review</h3>
-            <div className="text-sm font-medium text-slate-500 mb-6 border-b border-slate-100 pb-4 flex flex-col gap-1">
-              <span className="font-bold text-slate-700 text-base">Player: {selectedFeedback.playerName || "Anonymous"}</span>
-              <span>Submitted on {new Date(selectedFeedback.submittedAt).toLocaleString()}</span>
-              {selectedFeedback.eventName && (
-                <span className="text-brand-purple font-bold">Event: {selectedFeedback.eventName}</span>
-              )}
-            </div>
-            
-            <div className="space-y-6">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="bg-slate-50 rounded-xl p-4 text-center">
-                  <div className="text-xs font-bold text-slate-500 mb-1 uppercase tracking-wider">Overall</div>
-                  <div className="text-2xl font-black text-amber-500">{selectedFeedback.overallRating}/5</div>
-                </div>
-                <div className="bg-slate-50 rounded-xl p-4 text-center">
-                  <div className="text-xs font-bold text-slate-500 mb-1 uppercase tracking-wider">Return</div>
-                  <div className="text-2xl font-black text-emerald-500">{selectedFeedback.likelyToAttend}/10</div>
-                </div>
-                <div className="bg-slate-50 rounded-xl p-4 text-center">
-                  <div className="text-xs font-bold text-slate-500 mb-1 uppercase tracking-wider">NPS</div>
-                  <div className="text-2xl font-black text-brand-purple">{selectedFeedback.nps}/10</div>
-                </div>
-              </div>
+      {selectedFeedback && <FeedbackDetail feedback={selectedFeedback} onClose={() => setSelectedFeedback(null)} />}
 
-              <div>
-                <h4 className="font-bold text-slate-800 mb-2 text-sm uppercase tracking-wider">{selectedFeedback.dynamicQuestion || '3 Words to Describe'}</h4>
-                <div className="bg-brand-purple/5 text-brand-purple px-4 py-3 rounded-xl font-bold text-lg">
-                  "{selectedFeedback.dynamicAnswer || selectedFeedback.threeWords}"
-                </div>
-              </div>
-
-              <div>
-                <h4 className="font-bold text-slate-800 mb-2 text-sm uppercase tracking-wider">Enjoyed Most</h4>
-                <p className="text-slate-600 bg-slate-50 p-4 rounded-xl">{selectedFeedback.enjoyedMost || 'N/A'}</p>
-              </div>
-
-              <div>
-                <h4 className="font-bold text-slate-800 mb-2 text-sm uppercase tracking-wider">Improvements</h4>
-                <p className="text-slate-600 bg-slate-50 p-4 rounded-xl">{selectedFeedback.improvements || 'N/A'}</p>
-              </div>
-              
-              <div>
-                <h4 className="font-bold text-slate-800 mb-2 text-sm uppercase tracking-wider">Issues Faced</h4>
-                <p className="text-slate-600 bg-rose-50 p-4 rounded-xl">{selectedFeedback.issuesFaced || 'N/A'}</p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                <div>
-                  <h4 className="font-bold text-slate-800 mb-2 text-sm uppercase tracking-wider">Specific Ratings</h4>
-                  <ul className="space-y-2 text-sm">
-                    {Object.entries(selectedFeedback.ratings).map(([k, v]) => (
-                      <li key={k} className="flex justify-between border-b border-slate-100 pb-1">
-                        <span className="capitalize text-slate-500">{k.replace(/([A-Z])/g, ' $1').trim()}</span>
-                        <span className="font-bold text-slate-800">{v as string || '-'}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                
-                <div className="space-y-4">
-                  <div>
-                    <h4 className="font-bold text-slate-800 mb-1 text-sm uppercase tracking-wider">Logistics</h4>
-                    <ul className="text-sm space-y-1 text-slate-600">
-                      <li>Matches fair: <strong className="text-slate-800">{selectedFeedback.matchesFair || '-'}</strong></li>
-                      <li>Enough play: <strong className="text-slate-800">{selectedFeedback.enoughPlayTime || '-'}</strong></li>
-                      <li>Duration: <strong className="text-slate-800">{selectedFeedback.durationAppropriate || '-'}</strong></li>
-                    </ul>
-                  </div>
-                  
-                  <div>
-                    <h4 className="font-bold text-slate-800 mb-1 text-sm uppercase tracking-wider">Time Slots</h4>
-                    <p className="text-sm font-bold text-slate-600">{(selectedFeedback.futureEventsWanted || []).join(', ') || '-'}</p>
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-slate-800 mb-1 text-sm uppercase tracking-wider">Preferred Areas</h4>
-                    <p className="text-sm font-bold text-slate-600">{(selectedFeedback.preferredAreas || []).join(', ') || '-'}</p>
-                  </div>
-                </div>
-              </div>
-
-              {selectedFeedback.finalSuggestions && (
-                <div>
-                  <h4 className="font-bold text-slate-800 mb-2 text-sm uppercase tracking-wider">Final Suggestions</h4>
-                  <p className="text-slate-600 bg-slate-50 p-4 rounded-xl">{selectedFeedback.finalSuggestions}</p>
-                </div>
-              )}
-            </div>
+      {showSettings && (
+        <Dialog title="Feedback question" note="The multiple-choice question players see in the feedback form." onClose={() => setShowSettings(false)} clickAwayCloses={false}
+          footer={<>
+            <button type="button" onClick={() => setShowSettings(false)} className={plainButton}>Cancel</button>
+            <button type="button" onClick={handleSaveSettings} disabled={savingSettings} className={primaryButton}>{savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}Save question</button>
+          </>}>
+          <div className="space-y-4">
+            <Field label="Question"><input value={settingsText} onChange={(e) => setSettingsText(e.target.value)} className={inputStyle} /></Field>
+            <Field label="Answers" help="Separate them with commas."><textarea rows={3} value={settingsOptions} onChange={(e) => setSettingsOptions(e.target.value)} className={`${inputStyle} !h-auto py-2.5 resize-none`} /></Field>
           </div>
-        </div>,
-        document.body
-      )}
-
-      {showSettings && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl flex flex-col max-h-[90vh]">
-            <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-white sticky top-0 z-10 rounded-t-3xl">
-              <div>
-                <h2 className="text-xl font-black text-slate-800">Edit Feedback Question</h2>
-                <p className="text-sm text-slate-500 font-medium mt-1">Customize the multiple-choice question in the feedback form.</p>
-              </div>
-              <button onClick={() => setShowSettings(false)} className="p-2 hover:bg-slate-100 rounded-full transition-colors">
-                <X className="w-5 h-5 text-slate-400" />
-              </button>
-            </div>
-            
-            <div className="p-6 overflow-y-auto space-y-4">
-              <div className="space-y-2">
-                <label className="block font-bold text-slate-700">Question Text</label>
-                <input
-                  type="text"
-                  value={settingsText}
-                  onChange={e => setSettingsText(e.target.value)}
-                  placeholder="e.g. WHICH AREA IN THE CITY WOULD YOU PREFER FOR OUR FUTURE EVENTS?"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-purple"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="block font-bold text-slate-700">Options (comma separated)</label>
-                <textarea
-                  rows={3}
-                  value={settingsOptions}
-                  onChange={e => setSettingsOptions(e.target.value)}
-                  placeholder="e.g. KAKKANAD/TRIKKAKARA, THAMMANAM, KALOOR"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-purple resize-none"
-                />
-              </div>
-            </div>
-
-            <div className="p-6 border-t border-slate-100 bg-slate-50 rounded-b-3xl flex justify-end gap-3">
-              <button 
-                onClick={() => setShowSettings(false)} 
-                className="px-6 py-2.5 font-bold text-slate-600 hover:bg-slate-200 rounded-xl transition-colors"
-              >
-                Cancel
-              </button>
-              <button 
-                onClick={handleSaveSettings}
-                disabled={savingSettings}
-                className="bg-brand-purple hover:bg-brand-purple/90 text-white px-8 py-2.5 rounded-xl font-bold transition-all shadow-md flex items-center gap-2"
-              >
-                {savingSettings ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Save Settings'}
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
+        </Dialog>
       )}
     </div>
   );

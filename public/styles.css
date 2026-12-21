@@ -558,8 +558,10 @@ a.fcard:hover { background: rgba(255, 255, 255, .06); border-color: rgba(232, 90
    Landscape phones handled separately                        */
 @media (min-width: 1441px) {
   :root { --gutter: clamp(64px, 7vw, 140px); --nav-h: 84px; }
-  .section { max-width: 1600px; margin-inline: auto; }
-  .journey, .session { max-width: none; }
+  /* Big monitors: every section's background runs the full width of the screen (so its fade
+     covers the video edge to edge); only the content stays in a centred 1600px column,
+     by widening the side gutter instead of capping the section itself. */
+  .section, .page-hero { --gutter: max(clamp(64px, 7vw, 140px), calc((100vw - 1600px) / 2 + clamp(64px, 7vw, 140px))); }
 }
 
 /* Tablets / iPad / small laptops */
@@ -1301,6 +1303,7 @@ body { font-size: 1rem; }
   box-shadow: 0 6px 20px rgba(10, 5, 25, .3);
 }
 .nav__cta:active { transform: translateY(0); }
+.nav a.nav__cta { color: var(--ink-deep); } /* the Register page makes other header links white */
 @media (max-width: 860px) {
   .nav__cta {
     margin-top: 8px;
@@ -1374,7 +1377,7 @@ body { font-size: 1rem; }
   transition: border-color .2s, background .2s, box-shadow .2s;
 }
 .reg-input::placeholder { color: rgba(59, 36, 112, .4); }
-.reg-input:focus { background: var(--white); border-color: var(--ink); box-shadow: 0 0 0 4px rgba(59, 36, 112, .1); }
+.reg-input:focus { background-color: var(--white); border-color: var(--ink); box-shadow: 0 0 0 4px rgba(59, 36, 112, .1); }
 select.reg-input { cursor: pointer; background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 2.6em; }
 .reg-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .reg-opt {
@@ -1480,7 +1483,7 @@ textarea.reg-input { resize: none; line-height: 1.5; }
 
 /* ---------- Form checks: message under the field ---------- */
 .reg-field-err { display: block; font-size: .85rem; font-weight: 600; color: #be123c; line-height: 1.35; animation: fbIn .25s var(--ease); }
-.reg-input[aria-invalid="true"] { border-color: #e11d48; background: #fff5f6; }
+.reg-input[aria-invalid="true"] { border-color: #e11d48; background-color: #fff5f6; }
 .reg-input[aria-invalid="true"]:focus { box-shadow: 0 0 0 4px rgba(225, 29, 72, .12); }
 
 /* ---------- Home: Moments (a taste of the gallery) ---------- */

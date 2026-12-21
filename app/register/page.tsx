@@ -86,6 +86,7 @@ export default function Register() {
     email: '',
     phone: '+91 ',
     age: '',
+    gender: '',
     proficiency: '',
     duration: '',
     shoes: '',
@@ -143,7 +144,10 @@ export default function Register() {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     if (e.target.name === 'email' && emailIssue) setEmailIssue(null);
-    if (fieldErrors[e.target.name]) checkField(e.target.name, e.target.value);
+    if (fieldErrors[e.target.name]) {
+      if (FIELD_CHECKS[e.target.name]) checkField(e.target.name, e.target.value);
+      else setFieldErrors(prev => ({ ...prev, [e.target.name]: '' })); // a dropdown: any choice is fine
+    }
     const newFormData = { ...formData, [e.target.name]: e.target.value };
     setFormData(newFormData);
     localStorage.setItem('rhk_register_draft', JSON.stringify(newFormData));
@@ -167,6 +171,7 @@ export default function Register() {
           email: parsed.email || '',
           phone: parsed.phone || '+91 ',
           age: parsed.age || '',
+          gender: parsed.gender || '',
           proficiency: parsed.proficiency || '',
           duration: parsed.duration || '',
           shoes: parsed.shoes || '',
@@ -228,7 +233,7 @@ export default function Register() {
     const isDoubles = selectedEvent?.eventType === 'doubles';
 
     // Validation: check every field and show each problem under its field
-    const fields = ['name', 'email', 'phone', 'age', ...(isDoubles ? [] : ['proficiency', 'duration', 'heardFrom'])];
+    const fields = ['name', 'email', 'phone', 'age', 'gender', ...(isDoubles ? [] : ['proficiency', 'duration', 'heardFrom'])];
     const errs: Record<string, string> = {};
     fields.forEach(f => {
       const v = String((formData as any)[f] ?? '');
@@ -279,6 +284,7 @@ export default function Register() {
             email: formData.email,
             phone: formData.phone,
             age: formData.age,
+            gender: formData.gender,
             proficiency: formData.proficiency,
             duration: formData.duration,
             shoes: 'Required',
@@ -316,6 +322,7 @@ export default function Register() {
             email: formData.email,
             phone: formData.phone,
             age: formData.age,
+            gender: formData.gender,
             proficiency: formData.proficiency,
             duration: formData.duration,
             shoes: 'Required',
@@ -484,7 +491,7 @@ export default function Register() {
           className="reg-btn"
           onClick={() => {
             setTicketData(null);
-            const blankForm = { name: '', email: '', phone: '+91 ', age: '', proficiency: '', duration: '', shoes: '', heardFrom: '' };
+            const blankForm = { name: '', email: '', phone: '+91 ', age: '', gender: '', proficiency: '', duration: '', shoes: '', heardFrom: '' };
             setFormData(blankForm);
             localStorage.removeItem('rhk_register_draft');
           }}
@@ -667,10 +674,21 @@ export default function Register() {
                     <input id="reg-phone" className="reg-input" type="tel" name="phone" required value={formData.phone} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!fieldErrors.phone} aria-describedby={fieldErrors.phone ? 'err-phone' : undefined} placeholder="+91 98765 43210" autoComplete="tel" />
                     {fieldError('phone')}
                   </div>
-                  <div className="reg-field reg-field--full">
+                  <div className="reg-field">
                     <label htmlFor="reg-age">Age <i>*</i></label>
                     <input id="reg-age" className="reg-input" type="number" name="age" required value={formData.age} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!fieldErrors.age} aria-describedby={fieldErrors.age ? 'err-age' : undefined} placeholder="e.g. 25" min="5" max="100" inputMode="numeric" />
                     {fieldError('age')}
+                  </div>
+                  <div className="reg-field">
+                    <label htmlFor="reg-gender">Gender <i>*</i></label>
+                    <select id="reg-gender" className="reg-input" name="gender" value={formData.gender} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!fieldErrors.gender}>
+                      <option value="" disabled>Select an option...</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Other">Other</option>
+                      <option value="Prefer not to say">Prefer not to say</option>
+                    </select>
+                    {fieldError('gender')}
                   </div>
 
                   {selectedEvent.eventType !== 'doubles' && (

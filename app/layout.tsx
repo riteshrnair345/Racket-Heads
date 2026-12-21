@@ -23,6 +23,7 @@ export default function RootLayout({
     <html
       lang="en"
       className="h-full antialiased"
+      suppressHydrationWarning // the loading screen adds its class before React starts
     >
       <body className="min-h-full flex flex-col font-sans">
         {children}

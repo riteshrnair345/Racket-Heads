@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preload" as="image" href="/assets/logo-web.png" fetchpriority="high" />
-  <link rel="stylesheet" href="/styles.css?v=20261210a" />
+  <link rel="stylesheet" href="/styles.css?v=20261221b" />
 </head>
 <body data-page="legal">
   <!-- RH LOADER: shared by every page (sync-to-nextjs.py copies it into the app's React pages too) -->
@@ -25,7 +25,7 @@
     .loader {
       position: fixed; inset: 0; z-index: 9999; display: none; place-items: center;
       background: radial-gradient(120% 90% at 50% 40%, var(--ink-deep, #24134A) 0%, var(--night, #140B26) 70%);
-      transition: opacity .8s cubic-bezier(.2, .8, .2, 1), visibility .8s, transform .9s cubic-bezier(.2, .8, .2, 1);
+      transition: opacity .4s ease, visibility .4s, transform .45s cubic-bezier(.2, .8, .2, 1);
     }
     html.rh-loader .loader { display: grid; }
     .loader__inner { display: grid; justify-items: center; gap: 26px; }
@@ -33,12 +33,12 @@
       width: clamp(170px, 34vw, 300px); max-width: none; height: auto;
       opacity: 0; transform: translateY(14px) scale(.94);
       filter: drop-shadow(0 10px 40px rgba(236, 217, 117, .18));
-      animation: loaderIn 1s cubic-bezier(.2, .8, .2, 1) .1s forwards, loaderBreathe 2.4s ease-in-out 1.1s infinite;
+      animation: loaderIn .45s cubic-bezier(.2, .8, .2, 1) forwards, loaderBreathe 2.4s ease-in-out .5s infinite;
     }
-    .loader__bar { display: block; width: clamp(120px, 22vw, 180px); height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .12); overflow: hidden; opacity: 0; animation: loaderFade .6s ease .5s forwards; }
-    .loader__bar i { display: block; width: 40%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, transparent, var(--yellow, #ECD975), transparent); animation: loaderSweep 1.3s ease-in-out infinite; }
+    .loader__bar { display: block; width: clamp(120px, 22vw, 180px); height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .12); overflow: hidden; opacity: 0; animation: loaderFade .3s ease .15s forwards; }
+    .loader__bar i { display: block; width: 40%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, transparent, var(--yellow, #ECD975), transparent); animation: loaderSweep .9s ease-in-out infinite; }
     .loader.is-done { opacity: 0; visibility: hidden; transform: scale(1.03); }
-    .loader.is-done .loader__logo { animation: none; opacity: 1; transform: scale(1.06); transition: transform .9s cubic-bezier(.2, .8, .2, 1); }
+    .loader.is-done .loader__logo { animation: none; opacity: 1; transform: scale(1.04); transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
     html.is-loading, html.is-loading body { overflow: hidden; }
     html.is-loading .hero__title .line > span, html.is-loading .hero .kicker, html.is-loading .hero__sub { animation-play-state: paused; }
     @keyframes loaderIn { to { opacity: 1; transform: none; } }
@@ -52,7 +52,7 @@
   </style>
   <div class="loader" id="loader" aria-hidden="true">
     <div class="loader__inner">
-      <img class="loader__logo" src="/assets/logo-web.png" alt="" width="700" height="383" />
+      <img class="loader__logo" src="/assets/logo-web.webp" alt="" width="700" height="383" />
       <span class="loader__bar"><i></i></span>
     </div>
   </div>
@@ -75,12 +75,12 @@
       var start = Date.now(), done = false;
       function finish() {
         if (done) return; done = true;
-        var wait = Math.max(0, 1600 - (Date.now() - start));
+        var wait = Math.max(0, 600 - (Date.now() - start));
         setTimeout(function () {
           el.classList.add("is-done");
           root.classList.remove("is-loading");
           if (reload) window.scrollTo(0, 0);
-          setTimeout(function () { root.classList.remove("rh-loader"); }, 900);
+          setTimeout(function () { root.classList.remove("rh-loader"); }, 450);
         }, wait);
       }
       function watchVideo() {
@@ -91,7 +91,7 @@
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(watchVideo, 50); });
       else setTimeout(watchVideo, 50);
       window.addEventListener("load", finish);
-      setTimeout(finish, 4500);
+      setTimeout(finish, 1500); // never hold the page longer than this, even on a slow connection
     })();
   </script>
   <!-- /RH LOADER -->
@@ -107,7 +107,7 @@
 
   <header class="nav" id="nav">
     <a href="/" class="nav__brand" aria-label="RacketHeads Kochi home">
-      <img src="/assets/logo-web.png" alt="RacketHeads Kochi" width="700" height="383" />
+      <img src="/assets/logo-web.webp" alt="RacketHeads Kochi" width="700" height="383" />
     </a>
     <nav class="nav__links" aria-label="Main">
       <a href="/">Home</a>
@@ -201,7 +201,7 @@
     <div class="fbottom">
       <div class="fbrand">
         <a href="/" class="fbrand__id" aria-label="RacketHeads Kochi home">
-          <img src="/assets/logo-web.png" alt="" width="700" height="383" loading="lazy" decoding="async" />
+          <img src="/assets/logo-web.webp" alt="" width="700" height="383" loading="lazy" decoding="async" />
           <b>RacketHeads <em>Kochi</em></b>
         </a>
         <p>A weekend badminton community built on three principles: Play, Compete, Connect.</p>
@@ -235,7 +235,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
-  <script src="/content.js?v=20261210a"></script>
-  <script src="/main.js?v=20261210a"></script>
+  <script src="/content.js?v=20261221b"></script>
+  <script src="/main.js?v=20261221b"></script>
 </body>
 </html>

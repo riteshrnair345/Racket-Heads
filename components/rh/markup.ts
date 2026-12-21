@@ -10,6 +10,7 @@ export const NAV_HTML = `<header class="nav" id="nav">
       <a href="/feedback">Feedback</a>
       <a class="nav__book" href="/#join">Join Us</a>
     </nav>
+    <a class="nav__cta" href="/register">Book Now</a>
   </header>`;
 
 export const FOOTER_HTML = `<footer class="footer footer--cols">

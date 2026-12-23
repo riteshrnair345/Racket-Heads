@@ -877,12 +877,16 @@
     wall.style.setProperty("--dw-tile-w", C.tileWidth + "px");
     wall.style.setProperty("--dw-tile-h", C.tileHeight + "px");
     wall.style.setProperty("--dw-gap", C.gap + "px");
-    const cols = Array.from({ length: C.columns }, () => []);
-    items.forEach((it, i) => cols[i % C.columns].push(it));
-    // every column gets the same number of tiles (reusing the list when needed): the columns are centred
-    // together, so a shorter column would start too high and run out, leaving an empty space
-    const perCol = Math.max(4, ...cols.map((col) => col.length));
-    cols.forEach((col, c) => { let k = c; while (col.length < perCol) col.push(items[k++ % items.length]); });
+    // Mix the photos: a fresh random order on every visit, dealt across the columns with a step that never
+    // lands on the same photo twice in a column (or next to itself when the column loops back to its start).
+    // Every column gets the same number of tiles: the columns are centred together, so a shorter column
+    // would start too high and run out, leaving an empty space.
+    const mixed = items.slice();
+    for (let i = mixed.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [mixed[i], mixed[j]] = [mixed[j], mixed[i]]; }
+    const n = mixed.length, gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    let step = C.columns; while (n > 1 && gcd(step, n) !== 1) step++;
+    const perCol = Math.max(4, Math.ceil(n / C.columns));
+    const cols = Array.from({ length: C.columns }, (_, c) => Array.from({ length: perCol }, (_, j) => mixed[(c + j * step) % n]));
     const unit = C.tileHeight + C.gap, H = Math.max(wall.clientHeight, 640);
     builtFor = Math.max(builtFor, wall.clientHeight);
     plane = document.createElement("div");

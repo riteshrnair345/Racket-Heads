@@ -1972,3 +1972,17 @@ body { min-height: 100vh; min-height: 100svh; }
 .hero__title--tagline { font-size: clamp(2.6rem, 7.4vw, 7rem); line-height: 1; }
 .hero__title--tagline .line + .line > span { animation-delay: .22s; }
 @media (max-width: 600px) { .hero__title--tagline { font-size: 9.4vw; } }
+
+/* No Book Now button in the header any more: "Join Us" (to the On court soon section) is the way in.
+   Phones and tablets: the five links use the whole row under the logo. */
+@media (max-width: 860px) {
+  .nav { grid-template-columns: minmax(0, 1fr); }
+  .nav__links { grid-column: 1 / -1; }
+}
+@media (max-width: 559px) {
+  .nav .nav__links a.nav__book { display: inline-block; }
+  .nav__links a, .nav__links .nav__book, .nav__links a.is-current { font-size: clamp(.78rem, 3.9vw, .98rem); }
+}
+@media (min-width: 560px) and (max-width: 860px) {
+  .nav { grid-template-columns: auto; }
+}

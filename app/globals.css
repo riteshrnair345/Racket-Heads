@@ -172,3 +172,101 @@ html.lenis { scroll-behavior: auto; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right .7rem center;
 }
+
+/* ============ Dashboard dark mode ============
+   Switched on by <html data-admin-theme="dark"> (set by components/admin/theme.ts, only on /admin).
+   The dashboard's colours are Tailwind classes, which read colour variables, so this swaps the
+   variables (light greys become dark, dark greys light) and recolours the few fixed brand colours.
+   Text stays at least 4.5:1 against its background. */
+html[data-admin-theme="dark"] {
+  color-scheme: dark; /* native date pickers, dropdowns and scrollbars go dark too */
+  background: #120C22;
+  --rh-chart-1: #A48BE6;
+  --rh-chart-2: #E3B53F;
+  /* surfaces and text */
+  --color-white: #1C1532;
+  --color-slate-50: #171029;
+  --color-slate-100: #261D40;
+  --color-slate-200: #352B54;
+  --color-slate-300: #483C6C;
+  --color-slate-400: #8D84AB;
+  --color-slate-500: #A69EC0;
+  --color-slate-600: #BBB4D2;
+  --color-slate-700: #D0CAE3;
+  --color-slate-800: #E3DEF1;
+  --color-slate-900: #F2EFF9;
+  /* status colours: pale backgrounds become deep tints, deep text becomes pale */
+  --color-rose-50: #33121F; --color-rose-100: #451829; --color-rose-200: #6A2440; --color-rose-300: #8E3355;
+  --color-rose-700: #FDA4AF; --color-rose-800: #FECDD3;
+  --color-pink-50: #33122A; --color-pink-200: #6A2456;
+  --color-emerald-50: #0D2A20; --color-emerald-100: #12382A; --color-emerald-200: #1B5240;
+  --color-emerald-700: #6EE7B7; --color-emerald-800: #A7F3D0;
+  --color-amber-50: #2E2109; --color-amber-100: #3E2C0C; --color-amber-200: #5E4413;
+  --color-amber-700: #FCD34D; --color-amber-800: #FDE68A;
+  --color-sky-50: #0C2433; --color-sky-200: #164660; --color-sky-700: #7DD3FC;
+  --color-violet-50: #221640; --color-violet-200: #3E2C70;
+  --color-indigo-100: #1F1C4A; --color-indigo-800: #C7D2FE;
+}
+html[data-admin-theme="dark"] body { background: #120C22; color: #F2EFF9; }
+html[data-admin-theme="dark"] .bg-\[\#F6F5F9\] { background-color: #120C22; }
+html[data-admin-theme="dark"] .bg-\[\#F4F0FC\] { background-color: #261D40; }
+/* white text stays white (buttons, photo badges, the figures panel) */
+html[data-admin-theme="dark"] .text-white { color: #fff; }
+html[data-admin-theme="dark"] .fill-white { fill: #fff; }
+/* dark panels stay dark */
+html[data-admin-theme="dark"] .bg-slate-800 { background-color: #2A2142; }
+html[data-admin-theme="dark"] .bg-slate-900 { background-color: #0E0A1A; }
+html[data-admin-theme="dark"] .bg-slate-950 { background-color: #08060F; }
+html[data-admin-theme="dark"] .bg-\[\#24134A\] { background-color: #2C2152; }
+/* brand ink and purple */
+html[data-admin-theme="dark"] .text-\[\#24134A\],
+html[data-admin-theme="dark"] .hover\:text-\[\#24134A\]:hover { color: #F2EFF9; }
+html[data-admin-theme="dark"] .text-\[\#3B2470\],
+html[data-admin-theme="dark"] .text-brand-purple { color: #C9B8F3; }
+html[data-admin-theme="dark"] .text-\[\#C93D6E\] { color: #F27AA4; }
+html[data-admin-theme="dark"] .border-\[\#3B2470\],
+html[data-admin-theme="dark"] .border-brand-purple { border-color: #A48BE6; }
+html[data-admin-theme="dark"] .ring-\[\#3B2470\] { --tw-ring-color: #A48BE6; }
+html[data-admin-theme="dark"] .accent-\[\#3B2470\] { accent-color: #A48BE6; }
+html[data-admin-theme="dark"] .after\:bg-\[\#3B2470\]::after { background-color: #C9B8F3; }
+html[data-admin-theme="dark"] .bg-\[\#3B2470\],
+html[data-admin-theme="dark"] .bg-brand-purple { background-color: #5E43B5; }
+html[data-admin-theme="dark"] .hover\:bg-\[\#24134A\]:hover { background-color: #6D52C6; }
+html[data-admin-theme="dark"] .hover\:bg-rose-700:hover { background-color: #9F1239; }
+/* yellow chips keep their dark ink */
+html[data-admin-theme="dark"] :is(.bg-\[\#ECD975\], .bg-\[\#F3E59A\]),
+html[data-admin-theme="dark"] :is(.bg-\[\#ECD975\], .bg-\[\#F3E59A\]) :is(.text-\[\#24134A\], .text-\[\#3B2470\]) { color: #24134A; }
+/* a softer shadow edge on dark cards */
+html[data-admin-theme="dark"] .rh-admin :is(.shadow-sm, .shadow-lg, .shadow-xl) { --tw-shadow-color: rgb(0 0 0 / .45); }
+/* white with transparency (labels and lines on the purple panels) stays white-based */
+html[data-admin-theme="dark"] .text-white\/60 { color: rgb(255 255 255 / .7); }
+html[data-admin-theme="dark"] .text-white\/70 { color: rgb(255 255 255 / .75); }
+html[data-admin-theme="dark"] .text-white\/75 { color: rgb(255 255 255 / .8); }
+html[data-admin-theme="dark"] .text-white\/80 { color: rgb(255 255 255 / .85); }
+html[data-admin-theme="dark"] .text-white\/90 { color: rgb(255 255 255 / .92); }
+html[data-admin-theme="dark"] .bg-white\/10 { background-color: rgb(255 255 255 / .1); }
+html[data-admin-theme="dark"] .bg-white\/15 { background-color: rgb(255 255 255 / .15); }
+html[data-admin-theme="dark"] .border-white\/15 { border-color: rgb(255 255 255 / .15); }
+html[data-admin-theme="dark"] .border-white\/25 { border-color: rgb(255 255 255 / .25); }
+html[data-admin-theme="dark"] .border-white\/30 { border-color: rgb(255 255 255 / .3); }
+html[data-admin-theme="dark"] .border-white\/50 { border-color: rgb(255 255 255 / .5); }
+/* coloured text on dark backgrounds: lighter shades */
+html[data-admin-theme="dark"] :is(.text-rose-500, .text-rose-600) { color: #FB8FA5; }
+html[data-admin-theme="dark"] :is(.text-emerald-500, .text-emerald-600) { color: #5EE0AE; }
+html[data-admin-theme="dark"] .text-amber-600 { color: #F8C24A; }
+html[data-admin-theme="dark"] .text-pink-600 { color: #F78FC4; }
+html[data-admin-theme="dark"] .text-\[\#128C4B\] { color: #4ADE80; }
+/* the "Choose Files" button in Gallery */
+html[data-admin-theme="dark"] .file\:text-brand-purple::file-selector-button { color: #E3DAFB; }
+html[data-admin-theme="dark"] .file\:bg-brand-purple\/10::file-selector-button { background-color: rgb(164 139 230 / .22); }
+html[data-admin-theme="dark"] .hover\:file\:bg-brand-purple\/20:hover::file-selector-button { background-color: rgb(164 139 230 / .32); }
+/* login screen */
+html[data-admin-theme="dark"] .text-brand-purple\/70 { color: #BBB4D2; }
+html[data-admin-theme="dark"] .bg-brand-purple\/10 { background-color: rgb(164 139 230 / .12); }
+html[data-admin-theme="dark"] .border-white\/50 { border-color: rgb(255 255 255 / .12); }
+html[data-admin-theme="dark"] .hover\:bg-\[\#2A1244\]:hover { background-color: #6D52C6; }
+html[data-admin-theme="dark"] .mix-blend-multiply { display: none; }
+html[data-admin-theme="dark"] .placeholder\:text-brand-purple\/30::placeholder { color: rgb(201 184 243 / .5); }
+html[data-admin-theme="dark"] .border-brand-purple\/20 { border-color: rgb(164 139 230 / .35); }
+html[data-admin-theme="dark"] .focus\:border-brand-purple:focus { border-color: #A48BE6; }
+html[data-admin-theme="dark"] [role="radiogroup"] [aria-checked="true"] { background-color: #4A3D72; }

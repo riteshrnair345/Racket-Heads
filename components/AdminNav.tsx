@@ -1,7 +1,28 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { BarChart3, Calendar, Ellipsis, Image as ImageIcon, LayoutDashboard, LogOut, MessageSquare, ScanLine, Users } from 'lucide-react';
+import { BarChart3, Calendar, Ellipsis, Image as ImageIcon, LayoutDashboard, LogOut, MessageSquare, Monitor, Moon, ScanLine, Sun, Users } from 'lucide-react';
+import type { ThemeChoice } from '@/components/admin/theme';
+
+const THEMES: { id: ThemeChoice; label: string; Icon: typeof Sun }[] = [
+  { id: 'light', label: 'Light', Icon: Sun },
+  { id: 'dark', label: 'Dark', Icon: Moon },
+  { id: 'system', label: 'Same as device', Icon: Monitor },
+];
+
+/** Light / Dark / Same as device, as three buttons in a row. */
+function ThemePicker({ theme, setTheme }: { theme: ThemeChoice; setTheme: (t: ThemeChoice) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Dashboard theme" className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100">
+      {THEMES.map(({ id, label, Icon }) => (
+        <button key={id} type="button" role="radio" aria-checked={theme === id} aria-label={label} onClick={() => setTheme(id)} title={label}
+          className={`h-11 rounded-md flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${theme === id ? 'bg-white text-[#24134A] shadow-sm' : 'text-slate-600 hover:text-[#24134A]'}`}>
+          <Icon className="w-4 h-4" /> {id === 'system' ? 'Device' : label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export type AdminTab = 'dashboard' | 'scanner' | 'events' | 'gallery' | 'master' | 'feedback' | 'analytics';
 
@@ -16,9 +37,21 @@ const TABS: { id: AdminTab; label: string; Icon: typeof Users }[] = [
 ];
 const ON_PHONE = 4; // the first four sit in the phone's bottom bar, the rest under "More"
 
-export default function AdminNav({ active, onSelect, onLogout }: { active: AdminTab; onSelect: (tab: AdminTab) => void; onLogout: () => void }) {
+export default function AdminNav({ active, onSelect, onLogout, theme, setTheme }: { active: AdminTab; onSelect: (tab: AdminTab) => void; onLogout: () => void; theme: ThemeChoice; setTheme: (t: ThemeChoice) => void }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const bar = useRef<HTMLElement>(null);
+  const themeBox = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!themeOpen) return;
+    const outside = (e: PointerEvent) => { if (!themeBox.current?.contains(e.target as Node)) setThemeOpen(false); };
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setThemeOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [themeOpen]);
+  const ThemeIcon = theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor;
   const go = (tab: AdminTab) => { setMoreOpen(false); onSelect(tab); window.scrollTo(0, 0); };
 
   useEffect(() => {
@@ -46,6 +79,18 @@ export default function AdminNav({ active, onSelect, onLogout }: { active: Admin
               </button>
             ))}
           </nav>
+          <div ref={themeBox} className="hidden lg:block relative">
+            <button type="button" onClick={() => setThemeOpen((o) => !o)} aria-expanded={themeOpen} title="Theme" aria-label="Dashboard theme"
+              className="inline-flex w-10 h-10 items-center justify-center rounded-lg text-slate-500 hover:text-[#24134A] hover:bg-slate-100 transition-colors">
+              <ThemeIcon className="w-5 h-5" />
+            </button>
+            {themeOpen && (
+              <div className="absolute right-0 top-full mt-2 w-64 bg-white border border-slate-200 rounded-xl shadow-lg p-3 z-40">
+                <p className="text-[13px] font-semibold text-slate-600 mb-2 px-1">Theme</p>
+                <ThemePicker theme={theme} setTheme={setTheme} />
+              </div>
+            )}
+          </div>
           <button type="button" onClick={onLogout} title="Log out" aria-label="Log out" className="hidden lg:inline-flex w-10 h-10 items-center justify-center rounded-lg text-slate-500 hover:text-[#24134A] hover:bg-slate-100 transition-colors">
             <LogOut className="w-5 h-5" />
           </button>
@@ -54,13 +99,17 @@ export default function AdminNav({ active, onSelect, onLogout }: { active: Admin
 
       <nav ref={bar} aria-label="Admin" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 pb-[env(safe-area-inset-bottom)]">
         {moreOpen && (
-          <div className="absolute bottom-full right-3 mb-2 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5">
+          <div className="absolute bottom-full right-3 mb-2 w-60 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5">
             {TABS.slice(ON_PHONE).map(({ id, label, Icon }) => (
               <button key={id} type="button" onClick={() => go(id)} aria-current={active === id ? 'page' : undefined} className={`w-full h-12 px-4 flex items-center gap-3 text-[15px] font-medium ${active === id ? 'text-[#3B2470]' : 'text-slate-700'}`}>
                 <Icon className="w-5 h-5" /> {label}
               </button>
             ))}
-            <button type="button" onClick={onLogout} className="w-full h-12 px-4 flex items-center gap-3 text-[15px] font-medium text-slate-700 border-t border-slate-100 mt-1">
+            <div className="px-3 pt-2 pb-2 border-t border-slate-100 mt-1">
+              <p className="text-[12px] font-semibold text-slate-500 mb-1.5 px-1">Theme</p>
+              <ThemePicker theme={theme} setTheme={setTheme} />
+            </div>
+            <button type="button" onClick={onLogout} className="w-full h-12 px-4 flex items-center gap-3 text-[15px] font-medium text-slate-700 border-t border-slate-100">
               <LogOut className="w-5 h-5" /> Log out
             </button>
           </div>

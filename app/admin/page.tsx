@@ -5,6 +5,7 @@ import { Html5Qrcode } from "html5-qrcode";
 import { upload } from "@vercel/blob/client";
 import { Camera, CheckCircle, XCircle, RefreshCw, Loader2, Trophy, Clock, Phone, Zap, Download, Trash2, Save, Star, ChevronLeft, ChevronRight, Settings, CreditCard, AlertTriangle, Plus, QrCode, Search } from "lucide-react";
 import AdminNav, { type AdminTab } from "@/components/AdminNav";
+import { useAdminTheme, type ThemeChoice } from "@/components/admin/theme";
 import SessionHeader from "@/components/SessionHeader";
 import { sessionPhase } from "@/lib/sessionTime";
 import AnalyticsView from "@/components/admin/AnalyticsView";
@@ -54,6 +55,7 @@ export default function AdminApp() {
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
+  const [theme, setTheme] = useAdminTheme();
 
   useEffect(() => {
     document.title = "RacketHeads Kochi | Admin Portal";
@@ -90,20 +92,20 @@ export default function AdminApp() {
     <>
       <AdminLoader loading={isLoadingAuth} />
       {!isLoadingAuth && (isAuthenticated
-        ? <AdminPortal activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} />
+        ? <AdminPortal activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} theme={theme} setTheme={setTheme} />
         : <LoginView onLogin={() => setIsAuthenticated(true)} />)}
     </>
   );
 }
 
 
-function AdminPortal({ activeTab, setActiveTab, onLogout }: { activeTab: AdminTab; setActiveTab: (tab: AdminTab) => void; onLogout: () => void }) {
+function AdminPortal({ activeTab, setActiveTab, onLogout, theme, setTheme }: { activeTab: AdminTab; setActiveTab: (tab: AdminTab) => void; onLogout: () => void; theme: ThemeChoice; setTheme: (t: ThemeChoice) => void }) {
   return (
     <>
     <SmoothScroll />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800;900&display=swap" precedence="default" />
     <div className="rh-admin min-h-screen bg-[#F6F5F9] text-slate-900 selection:bg-[#ECD975]/60 pb-20 lg:pb-0">
-      <AdminNav active={activeTab} onSelect={setActiveTab} onLogout={onLogout} />
+      <AdminNav active={activeTab} onSelect={setActiveTab} onLogout={onLogout} theme={theme} setTheme={setTheme} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {activeTab === "dashboard" && <DashboardView onOpenTab={setActiveTab} />}
@@ -895,6 +897,13 @@ function GalleryView() {
   const [url, setUrl] = useState("");
   const [alt, setAlt] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  // Is file storage switched on? Without it, files over 4.5 MB can't be uploaded.
+  const [storageReady, setStorageReady] = useState<boolean | null>(null);
+  useEffect(() => {
+    fetch('/api/upload/blob', { cache: 'no-store' }).then((r) => r.json()).then((d) => setStorageReady(Boolean(d?.ready))).catch(() => setStorageReady(null));
+  }, []);
+  const SERVER_LIMIT = 4.5 * 1024 * 1024;
+  const tooBig = (f: File) => storageReady === false && f.size > SERVER_LIMIT;
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number; message: string; percentage?: number; loaded?: number; fileSize?: number } | null>(null);
@@ -1036,6 +1045,11 @@ function GalleryView() {
       for (let i = 0; i < total; i++) {
         const currentFile = files[i];
         const isVideo = currentFile.type.startsWith('video/') || /\.(mp4|webm|ogg|mov|m4v|avi)$/i.test(currentFile.name);
+        // photos are made smaller before upload, so only videos are skipped here
+        if (isVideo && tooBig(currentFile)) {
+          errorList.push(`${currentFile.name}: ${(currentFile.size / 1048576).toFixed(1)} MB is over the 4.5 MB limit (file storage isn't set up yet)`);
+          continue;
+        }
 
         setUploadProgress({
           current: i + 1,
@@ -1376,6 +1390,21 @@ function GalleryView() {
                   );
                 })}
               </div>
+
+              {(() => {
+                const big = files.filter((f) => (f.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(f.name)) && tooBig(f));
+                if (!big.length) return null;
+                return (
+                  <div role="alert" className="mt-3 text-[13px] text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-3 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="font-semibold">{big.length === 1 ? 'This video is' : `${big.length} videos are`} over 4.5 MB and will be skipped:</p>
+                      <ul className="list-disc pl-4">{big.map((f) => <li key={f.name + f.size}>{f.name}, {(f.size / 1048576).toFixed(1)} MB</li>)}</ul>
+                      <p>Big videos need file storage, which isn&apos;t set up on the website&apos;s Vercel account yet. For now, post the video on Instagram and paste the Reel link in &ldquo;Media / Reel URL&rdquo;.</p>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {files.some(f => f.size > 50 * 1024 * 1024) && (
                 <div className="mt-2 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg p-2 flex items-start gap-1.5">

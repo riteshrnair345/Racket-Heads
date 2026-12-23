@@ -622,7 +622,7 @@
   else if (pageType === "legal" || pageType === "book") setCurrent("");
   else if ($("#grid")) setCurrent("gallery.html");
   else {
-    const watch = [["#session", "index.html#session"], ["#join", "index.html#join"]]
+    const watch = [["#session", "index.html#session"], ["#events", "index.html#events"]]
       .map(([sel, href]) => [$(sel), href]).filter(([el]) => el);
     const pickCurrent = () => {
       const line = navH() + innerHeight * 0.35;

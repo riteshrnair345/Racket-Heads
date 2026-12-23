@@ -7,8 +7,10 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     const items = await getGalleryItems();
-    // Return items in their saved order
-    return NextResponse.json({ success: true, items });
+    // Photos saved inside the database (no file storage set up) are sent as their own cacheable links,
+    // not as text inside this list: they made the list several megabytes and the gallery slow to open.
+    const light = items.map(it => (it.url.startsWith('data:') ? { ...it, url: `/api/gallery/file/${encodeURIComponent(it.id)}` } : it));
+    return NextResponse.json({ success: true, items: light });
   } catch (error: any) {
     console.error('Gallery fetch error:', error);
     return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
@@ -55,21 +57,29 @@ export async function POST(request: Request) {
   }
 }
 
+// Delete one item (?id=...) or several at once ({ "ids": [...] } in the body). Several are removed in a
+// single save, so deletes made close together can't undo each other.
 export async function DELETE(request: Request) {
   try {
     const unauthorized = await requireAdmin();
     if (unauthorized) return unauthorized;
 
     const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
+    const single = searchParams.get('id');
+    let ids: string[] = single ? [single] : [];
+    if (!ids.length) {
+      const body = await request.json().catch(() => null);
+      if (Array.isArray(body?.ids)) ids = body.ids.filter((x: unknown): x is string => typeof x === 'string');
+    }
 
-    if (!id) {
+    if (!ids.length) {
       return NextResponse.json({ success: false, error: 'Missing gallery item ID' }, { status: 400 });
     }
 
     let items = await getGalleryItems();
     const initialLength = items.length;
-    items = items.filter(item => item.id !== id);
+    const remove = new Set(ids);
+    items = items.filter(item => !remove.has(item.id));
     
     if (items.length === initialLength) {
       return NextResponse.json({ success: false, error: 'Gallery item not found' }, { status: 404 });

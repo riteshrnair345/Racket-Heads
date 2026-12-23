@@ -329,43 +329,20 @@ export interface GalleryItem {
 const GALLERY_KEY = 'twb_gallery';
 
 // What the gallery shows until something is added or removed in the admin: the same photos and videos as the design (content.js)
-export const DEFAULT_GALLERY_ITEMS: GalleryItem[] = [
-  { id: "start_photo_04", url: "/gallery/photos/photo-04.jpg", alt: "Full house", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_reel_02", url: "/gallery/videos/reel-02.mp4", alt: "Rally time", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_photo_01", url: "/gallery/photos/photo-01.jpg", alt: "Weekend squad", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_photo_05", url: "/gallery/photos/photo-05.jpg", alt: "The whole crew", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_reel_01", url: "/gallery/videos/reel-01.mp4", alt: "Net play", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_photo_02", url: "/gallery/photos/photo-02.jpg", alt: "Team RacketHeads", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_reel_04", url: "/gallery/videos/reel-04.mp4", alt: "Point won", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_photo_03", url: "/gallery/photos/photo-03.jpg", alt: "Game face on", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_reel_03", url: "/gallery/videos/reel-03.mp4", alt: "Quick exchange", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_photo_06", url: "/gallery/photos/photo-06.jpg", alt: "Squad on court", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_reel_05", url: "/gallery/videos/reel-05.mp4", alt: "Smash rally", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_photo_07", url: "/gallery/photos/photo-07.jpg", alt: "Badminton action", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
-  { id: "start_reel_06", url: "/gallery/videos/reel-06.mp4", alt: "Court highlights", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
-];
+// The gallery holds only what is uploaded in the dashboard. There is no built-in starter list any more:
+// it used to come back whenever the gallery was emptied, so deleted photos seemed to reappear.
+const isOldStarterItem = (it: GalleryItem) => String(it.id || '').startsWith('start_');
 
 export async function getGalleryItems(): Promise<GalleryItem[]> {
   try {
     const data = await kv.get(GALLERY_KEY);
-    if (!data) return [...DEFAULT_GALLERY_ITEMS];
-    
-    let items: GalleryItem[] = [];
-    if (typeof data === 'string') {
-      items = JSON.parse(data) as GalleryItem[];
-    } else {
-      items = data as any as GalleryItem[];
-    }
-
-    // Filter out invalid or empty items
-    const validItems = items.filter(it => it && it.url && typeof it.url === 'string' && it.url.trim().length > 0);
-    if (validItems.length === 0) {
-      return [...DEFAULT_GALLERY_ITEMS];
-    }
-    return validItems;
+    if (!data) return [];
+    const items = (typeof data === 'string' ? JSON.parse(data) : data) as GalleryItem[];
+    // drop empty entries and the old built-in starter items (their files are gone)
+    return items.filter(it => it && typeof it.url === 'string' && it.url.trim().length > 0 && !isOldStarterItem(it));
   } catch (e) {
     console.error("Failed to parse Gallery JSON from Redis", e);
-    return [...DEFAULT_GALLERY_ITEMS];
+    return [];
   }
 }
 

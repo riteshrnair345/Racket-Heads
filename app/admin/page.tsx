@@ -1454,7 +1454,7 @@ function GalleryThumb({ item }: { item: any }) {
   );
   return item.type === 'video'
     ? <video src={`${item.url}#t=0.1`} preload="metadata" className="w-full h-full object-cover" muted playsInline onError={() => setMissing(true)} />
-    : <img src={item.url} alt={item.alt || 'Gallery photo'} className="w-full h-full object-cover" loading="lazy" decoding="async" onError={() => setMissing(true)} />;
+    : <img src={item.thumb || item.url} alt={item.alt || 'Gallery photo'} className="w-full h-full object-cover" loading="lazy" decoding="async" onError={() => setMissing(true)} />;
 }
 
 /** The dashboard's gallery list: filter photos / videos, tick items, delete one or many. */

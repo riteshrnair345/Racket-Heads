@@ -9,7 +9,13 @@ export async function GET() {
     const items = await getGalleryItems();
     // Photos saved inside the database (no file storage set up) are sent as their own cacheable links,
     // not as text inside this list: they made the list several megabytes and the gallery slow to open.
-    const light = items.map(it => (it.url.startsWith('data:') ? { ...it, url: `/api/gallery/file/${encodeURIComponent(it.id)}` } : it));
+    // Every photo also gets a small preview ("thumb") for the grid; the full photo opens when tapped.
+    const light = items.map(it => {
+      const file = `/api/gallery/file/${encodeURIComponent(it.id)}`;
+      const url = it.url.startsWith('data:') ? file : it.url;
+      const isLink = /instagram\.com|instagr\.am|youtube\.com|youtu\.be/i.test(it.url);
+      return it.type === 'video' || isLink ? { ...it, url } : { ...it, url, thumb: `${file}?w=640` };
+    });
     return NextResponse.json({ success: true, items: light });
   } catch (error: any) {
     console.error('Gallery fetch error:', error);

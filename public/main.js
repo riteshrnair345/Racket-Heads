@@ -320,7 +320,8 @@
     const ig = igIdOf(url), yt = ytIdOf(url);
     if (ig) return { id, type: "video", src: `/api/gallery/ig-thumb?id=${ig}`, link: url, ratio: 1.7778, caption };
     if (yt) return { id, type: "video", src: `https://img.youtube.com/vi/${yt}/hqdefault.jpg`, link: url, ratio: 0.5625, caption };
-    return { id, type: x.type === "video" ? "video" : "photo", src: url, caption };
+    // photos come with a small preview for the grid; the full photo opens in the viewer
+    return x.type === "video" ? { id, type: "video", src: url, caption } : { id, type: "photo", src: url, thumb: x.thumb || url, caption };
   }
   // Check a dashboard item really loads (and learn its shape) before it goes in the grid,
   // so missing files never show up as empty, misaligned tiles.
@@ -329,7 +330,8 @@
     return new Promise((done) => {
       let settled = false;
       const finish = (ok, w, h) => { if (settled) return; settled = true; done(ok ? Object.assign(it, w && h ? { ratio: h / w } : {}) : null); };
-      setTimeout(() => finish(false), 5000); // a file that hasn't answered in 5 seconds is left out
+      // a slow file (weak mobile data) still goes in, with a standard shape; only files that fail are left out
+      setTimeout(() => finish(true, it.type === "video" ? 9 : 4, it.type === "video" ? 16 : 3), 2500);
       if (it.type === "video") {
         const v = document.createElement("video");
         v.preload = "metadata"; v.muted = true;
@@ -743,7 +745,7 @@
       const u = String(x.url || ""), ig = u.match(/instagram\.com\/(?:reel|reels|p|tv)\/([a-zA-Z0-9_-]+)/i), yt = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/i);
       if (ig) return `/api/gallery/ig-thumb?id=${ig[1]}`;
       if (yt) return `https://img.youtube.com/vi/${yt[1]}/hqdefault.jpg`;
-      return x.type === "video" ? "" : u;
+      return x.type === "video" ? "" : (x.thumb || u);
     }).filter(Boolean);
     if (pics.length) build(pics); // no photos uploaded yet: the section shows just its title
   }).catch(() => {});

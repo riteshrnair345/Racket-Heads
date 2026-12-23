@@ -18,7 +18,7 @@
   const homeTag = $("#join .book__tag");
   const joinBookBtn = $("#joinBookBtn");
   function applyBooking(open, ev) {
-    $$(".booking__state").forEach((el) => { el.hidden = (el.dataset.state === "open") !== !!open; });
+    $$(".booking__state[data-state]").forEach((el) => { el.hidden = (el.dataset.state === "open") !== !!open; }); // booking blocks only, not the feedback page's
     if (homeTag) homeTag.textContent = open ? "Registration open" : "Ready to step on court?";
     // Join section: "Book a Session" only while sessions are open (the WhatsApp icon below covers the rest)
     if (joinBookBtn) joinBookBtn.hidden = !open;

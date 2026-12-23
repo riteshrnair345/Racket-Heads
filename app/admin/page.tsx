@@ -899,6 +899,10 @@ function GalleryView() {
   const [adding, setAdding] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number; message: string; percentage?: number; loaded?: number; fileSize?: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [show, setShow] = useState<'all' | 'image' | 'video'>('all');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [toDelete, setToDelete] = useState<string[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     fetchItems();
@@ -1196,17 +1200,28 @@ function GalleryView() {
     setAdding(false);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this media?")) return;
+  // One request for any number of items, so deletes can't undo each other
+  const deleteItems = async (ids: string[]) => {
+    setDeleting(true);
     try {
-      await fetch(`/api/gallery?id=${id}`, {
-        method: 'DELETE'
-      });
-      fetchItems();
-    } catch (err) {
-      console.error(err);
+      const res = await fetch('/api/gallery', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || `Delete failed (${res.status})`);
+      setPicked(new Set());
+      setToDelete(null);
+      await fetchItems();
+    } catch (err: any) {
+      alert(err.message || 'Could not delete. Please try again.');
+    } finally {
+      setDeleting(false);
     }
   };
+
+  const togglePick = (id: string) => setPicked((now) => {
+    const next = new Set(now);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
   const handleMove = async (index: number, direction: 'left' | 'right') => {
     const newItems = [...items];
@@ -1399,98 +1414,147 @@ function GalleryView() {
         </form>
       </div>
 
-      <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100">
-        <h2 className="text-xl font-black text-slate-800 mb-6 flex items-center gap-2">
-          <Camera className="w-5 h-5 text-brand-purple" /> Current Gallery ({items.length})
-        </h2>
-        
-        {loading ? (
-          <div className="text-center py-12 text-slate-500">Loading...</div>
-        ) : items.length === 0 ? (
-          <div className="text-center py-12 text-slate-500">No media found in the gallery.</div>
-        ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {items.map((item, index) => {
-              const isInstagram = getInstagramReelId(item.url);
-              return (
-                <div key={item.id} className="relative group rounded-2xl overflow-hidden border border-slate-200 aspect-square bg-slate-100 shadow-sm">
-                  {/* Media Type Badge */}
-                  <div className="absolute top-2 left-2 z-10 pointer-events-none">
-                    {item.type === 'video' && !isInstagram && (
-                      <span className="bg-black/70 backdrop-blur-md text-white text-[10px] font-bold px-2 py-0.5 rounded-full border border-white/20 shadow-sm flex items-center gap-1">
-                        ▶ Video
-                      </span>
-                    )}
-                  </div>
+      <GalleryList
+        items={items} loading={loading} show={show} setShow={setShow}
+        picked={picked} setPicked={setPicked} togglePick={togglePick}
+        onDelete={(ids) => setToDelete(ids)} onMove={handleMove}
+      />
 
-                  {isInstagram ? (
-                    <div className="w-full h-full relative overflow-hidden bg-slate-950 p-3 text-white flex flex-col justify-between">
-                      <img
-                        src={`/api/gallery/ig-thumb?id=${isInstagram}`}
-                        alt="Instagram Reel"
-                        className="absolute inset-0 w-full h-full object-cover"
-                        loading="lazy"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/40" />
-                      <div className="relative z-10 flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-[10px] font-bold w-max border border-white/10">
-                        <InstagramIcon className="w-3 h-3 text-pink-400" />
-                        <span>Instagram Reel</span>
-                      </div>
-                      <div className="relative z-10 text-center py-2">
-                        <InstagramIcon className="w-8 h-8 mx-auto text-white drop-shadow-sm opacity-90" />
-                      </div>
-                      <p className="relative z-10 text-[11px] font-bold line-clamp-2 text-white/90 drop-shadow-sm">
-                        {item.alt || item.url}
-                      </p>
-                    </div>
-                  ) : item.type === 'video' ? (
-                    <video 
-                      src={item.url} 
-                      className="w-full h-full object-cover" 
-                      muted 
-                      loop 
-                      playsInline 
-                    />
-                  ) : (
-                    <img 
-                      src={item.url} 
-                      alt={item.alt || 'Gallery photo'} 
-                      className="w-full h-full object-cover" 
-                      loading="lazy"
-                    />
-                  )}
-                  
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                    <button 
-                      onClick={() => handleMove(index, 'left')}
-                      disabled={index === 0}
-                      className="bg-white text-slate-700 p-2 rounded-xl hover:bg-slate-100 transition-colors shadow-lg disabled:opacity-30"
-                      title="Move Left"
-                    >
-                      <ChevronLeft className="w-5 h-5" />
+      {toDelete && (
+        <Dialog
+          title={toDelete.length === 1 ? 'Delete this item?' : `Delete ${toDelete.length} items?`}
+          note="They are removed from the website's gallery. This can't be undone."
+          onClose={() => !deleting && setToDelete(null)}
+          footer={<>
+            <button type="button" onClick={() => setToDelete(null)} disabled={deleting} className={plainButton}>Cancel</button>
+            <button type="button" onClick={() => deleteItems(toDelete)} disabled={deleting}
+              className={`${primaryButton} !bg-rose-600 hover:!bg-rose-700`}>
+              {deleting && <Loader2 className="w-4 h-4 animate-spin" />}Delete {toDelete.length === 1 ? '' : toDelete.length}
+            </button>
+          </>}>
+          <p className="text-[15px] text-slate-700">
+            {toDelete.length === 1 ? '1 item' : `${toDelete.length} items`} will be deleted
+            {(() => { const v = items.filter((x) => toDelete.includes(x.id) && x.type === 'video').length; const ph = toDelete.length - v; return `: ${ph} photo${ph === 1 ? '' : 's'} and ${v} video${v === 1 ? '' : 's'}.`; })()}
+          </p>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+/** A photo or video tile picture. If the file can't be loaded (moved or deleted storage), says so. */
+function GalleryThumb({ item }: { item: any }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return (
+    <div className="w-full h-full flex flex-col items-center justify-center gap-1 p-3 text-center bg-rose-50 text-rose-700">
+      <AlertTriangle className="w-6 h-6" />
+      <p className="text-[13px] font-semibold leading-snug">File can&apos;t be loaded</p>
+      <p className="text-[12px] text-rose-600">It won&apos;t show on the website. You can delete it.</p>
+    </div>
+  );
+  return item.type === 'video'
+    ? <video src={`${item.url}#t=0.1`} preload="metadata" className="w-full h-full object-cover" muted playsInline onError={() => setMissing(true)} />
+    : <img src={item.url} alt={item.alt || 'Gallery photo'} className="w-full h-full object-cover" loading="lazy" decoding="async" onError={() => setMissing(true)} />;
+}
+
+/** The dashboard's gallery list: filter photos / videos, tick items, delete one or many. */
+function GalleryList({ items, loading, show, setShow, picked, setPicked, togglePick, onDelete, onMove }: {
+  items: any[]; loading: boolean;
+  show: 'all' | 'image' | 'video'; setShow: (v: 'all' | 'image' | 'video') => void;
+  picked: Set<string>; setPicked: (s: Set<string>) => void; togglePick: (id: string) => void;
+  onDelete: (ids: string[]) => void; onMove: (index: number, direction: 'left' | 'right') => void;
+}) {
+  const photos = items.filter((x) => x.type !== 'video').length;
+  const videos = items.length - photos;
+  const shown = items.filter((x) => show === 'all' || (show === 'video' ? x.type === 'video' : x.type !== 'video'));
+  const pickedShown = shown.filter((x) => picked.has(x.id));
+  const allPicked = shown.length > 0 && pickedShown.length === shown.length;
+
+  return (
+    <div className="bg-white rounded-3xl p-5 sm:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100">
+      <h2 className="text-xl font-black text-slate-800 mb-4 flex items-center gap-2">
+        <Camera className="w-5 h-5 text-brand-purple" /> Current gallery ({items.length})
+      </h2>
+
+      <ViewTabs value={show} onChange={(v) => { setShow(v); setPicked(new Set()); }}
+        options={[['all', `All ${items.length}`], ['image', `Photos ${photos}`], ['video', `Videos ${videos}`]]} />
+
+      {!loading && shown.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <label className="flex items-center gap-3 min-h-11 cursor-pointer text-[15px] font-medium text-slate-800">
+            <input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shown.map((x) => x.id)))}
+              className="w-5 h-5 accent-[#3B2470]" />
+            {pickedShown.length ? `${pickedShown.length} selected` : `Select all ${show === 'video' ? 'videos' : show === 'image' ? 'photos' : 'items'}`}
+          </label>
+          {pickedShown.length > 0 && (
+            <button type="button" onClick={() => onDelete(pickedShown.map((x) => x.id))}
+              className="h-11 px-5 inline-flex items-center gap-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[15px] font-semibold transition-colors">
+              <Trash2 className="w-4 h-4" /> Delete selected ({pickedShown.length})
+            </button>
+          )}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-center py-12 text-slate-500">Loading...</div>
+      ) : shown.length === 0 ? (
+        <div className="text-center py-12 text-slate-500">
+          {items.length === 0 ? 'The gallery is empty. Photos and videos you add above show on the website.' : `No ${show === 'video' ? 'videos' : 'photos'} yet.`}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          {shown.map((item) => {
+            const index = items.indexOf(item);
+            const isInstagram = getInstagramReelId(item.url);
+            const isPicked = picked.has(item.id);
+            return (
+              <div key={item.id} onClick={() => togglePick(item.id)}
+                className={`relative group rounded-2xl overflow-hidden border aspect-square bg-slate-100 shadow-sm cursor-pointer transition-shadow ${isPicked ? 'border-[#3B2470] ring-[3px] ring-[#3B2470]' : 'border-slate-200'}`}>
+                {isInstagram ? (
+                  <div className="w-full h-full relative bg-slate-950">
+                    <img src={`/api/gallery/ig-thumb?id=${isInstagram}`} alt="Instagram Reel" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+                    <span className="absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/65 text-white text-[11px] font-bold">
+                      <InstagramIcon className="w-3 h-3 text-pink-300" /> Reel
+                    </span>
+                  </div>
+                ) : (
+                  <GalleryThumb item={item} />
+                )}
+
+                {item.type === 'video' && !isInstagram && (
+                  <span className="absolute bottom-2 left-2 z-10 pointer-events-none bg-black/65 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">Video</span>
+                )}
+
+                {/* tick box: always visible, so selecting works on phones too */}
+                <span className={`absolute top-2 left-2 z-10 w-7 h-7 rounded-lg border-2 flex items-center justify-center shadow ${isPicked ? 'bg-[#3B2470] border-[#3B2470]' : 'bg-white/90 border-white'}`} aria-hidden="true">
+                  {isPicked && <CheckCircle className="w-4 h-4 text-white" />}
+                </span>
+                <input type="checkbox" checked={isPicked} onChange={() => togglePick(item.id)} onClick={(e) => e.stopPropagation()}
+                  aria-label={`Select ${item.alt || item.type}`} className="absolute top-2 left-2 z-20 w-7 h-7 opacity-0 cursor-pointer" />
+
+                <button type="button" onClick={(e) => { e.stopPropagation(); onDelete([item.id]); }}
+                  className="absolute top-2 right-2 z-20 w-9 h-9 rounded-lg bg-white/95 text-rose-600 hover:bg-rose-50 shadow flex items-center justify-center"
+                  title="Delete" aria-label={`Delete ${item.alt || item.type}`}>
+                  <Trash2 className="w-4 h-4" />
+                </button>
+
+                {show === 'all' && (
+                  <div className="absolute bottom-2 right-2 z-20 flex gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    <button type="button" onClick={(e) => { e.stopPropagation(); onMove(index, 'left'); }} disabled={index === 0}
+                      className="w-8 h-8 rounded-lg bg-white/95 text-slate-700 hover:bg-slate-100 shadow flex items-center justify-center disabled:opacity-30" title="Move earlier" aria-label="Move earlier">
+                      <ChevronLeft className="w-4 h-4" />
                     </button>
-                    <button 
-                      onClick={() => handleDelete(item.id)}
-                      className="bg-white text-rose-500 p-2 rounded-xl hover:bg-rose-50 transition-colors shadow-lg"
-                      title="Delete Media"
-                    >
-                      <Trash2 className="w-5 h-5" />
-                    </button>
-                    <button 
-                      onClick={() => handleMove(index, 'right')}
-                      disabled={index === items.length - 1}
-                      className="bg-white text-slate-700 p-2 rounded-xl hover:bg-slate-100 transition-colors shadow-lg disabled:opacity-30"
-                      title="Move Right"
-                    >
-                      <ChevronRight className="w-5 h-5" />
+                    <button type="button" onClick={(e) => { e.stopPropagation(); onMove(index, 'right'); }} disabled={index === items.length - 1}
+                      className="w-8 h-8 rounded-lg bg-white/95 text-slate-700 hover:bg-slate-100 shadow flex items-center justify-center disabled:opacity-30" title="Move later" aria-label="Move later">
+                      <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

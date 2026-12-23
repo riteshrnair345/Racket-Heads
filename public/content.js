@@ -84,20 +84,6 @@ window.SITE = {
   // Gallery layout: "bento" (even grid with a large feature tile) or "masonry" (the original Pinterest-style columns)
   galleryLayout: "bento",
 
-  gallery: [
-    // Captions are placeholders — change them to anything you like.
-    { type: "photo", src: "/gallery/photos/photo-04.jpg", thumb: "/gallery/thumbs/photo-04.jpg", ratio: 1.0, caption: "Full house" },
-    { type: "video", src: "/gallery/videos/reel-02.mp4", poster: "/gallery/posters/reel-02.jpg", ratio: 1.7778, caption: "Rally time" },
-    { type: "photo", src: "/gallery/photos/photo-01.jpg", thumb: "/gallery/thumbs/photo-01.jpg", ratio: 0.6665, caption: "Weekend squad" },
-    { type: "photo", src: "/gallery/photos/photo-05.jpg", thumb: "/gallery/thumbs/photo-05.jpg", ratio: 0.5625, caption: "The whole crew" },
-    { type: "video", src: "/gallery/videos/reel-01.mp4", poster: "/gallery/posters/reel-01.jpg", ratio: 1.7778, caption: "Net play" },
-    { type: "photo", src: "/gallery/photos/photo-02.jpg", thumb: "/gallery/thumbs/photo-02.jpg", ratio: 0.6685, caption: "Team RacketHeads" },
-    { type: "video", src: "/gallery/videos/reel-04.mp4", poster: "/gallery/posters/reel-04.jpg", ratio: 1.7778, caption: "Point won" },
-    { type: "photo", src: "/gallery/photos/photo-03.jpg", thumb: "/gallery/thumbs/photo-03.jpg", ratio: 0.75, caption: "Game face on" },
-    { type: "video", src: "/gallery/videos/reel-03.mp4", poster: "/gallery/posters/reel-03.jpg", ratio: 1.7778, caption: "Quick exchange" },
-    { type: "photo", src: "/gallery/photos/photo-06.jpg", thumb: "/gallery/thumbs/photo-06.jpg", ratio: 0.75, caption: "Squad on court" },
-    { type: "video", src: "/gallery/videos/reel-05.mp4", poster: "/gallery/posters/reel-05.jpg", ratio: 1.7778, caption: "Smash rally" },
-    { type: "photo", src: "/gallery/photos/photo-07.jpg", thumb: "/gallery/thumbs/photo-07.jpg", ratio: 0.75, caption: "Badminton action" },
-    { type: "video", src: "/gallery/videos/reel-06.mp4", poster: "/gallery/posters/reel-06.jpg", ratio: 1.7778, caption: "Court highlights" },
-  ],
+  // The gallery page shows only what is uploaded in the dashboard (Gallery tab). Nothing is listed here.
+  gallery: [],
 };

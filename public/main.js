@@ -329,7 +329,7 @@
     return new Promise((done) => {
       let settled = false;
       const finish = (ok, w, h) => { if (settled) return; settled = true; done(ok ? Object.assign(it, w && h ? { ratio: h / w } : {}) : null); };
-      setTimeout(() => finish(false), 8000);
+      setTimeout(() => finish(false), 5000); // a file that hasn't answered in 5 seconds is left out
       if (it.type === "video") {
         const v = document.createElement("video");
         v.preload = "metadata"; v.muted = true;
@@ -346,12 +346,10 @@
   }
   if (grid) {
     getJSON("/api/gallery").then((d) => {
+      // only what is uploaded in the dashboard; with nothing there yet, the "Coming soon" tiles show
       const live = d && d.success && Array.isArray(d.items) ? d.items.map(fromDashboard).filter(Boolean) : [];
-      if (!live.length) return buildGallery(S.gallery);
-      Promise.all(live.map(probe)).then((checked) => {
-        const ok = checked.filter(Boolean);
-        buildGallery(ok.length ? ok : S.gallery);
-      });
+      if (!live.length) return buildGallery([]);
+      Promise.all(live.map(probe)).then((checked) => buildGallery(checked.filter(Boolean)));
     });
   }
   function buildGallery(list) {
@@ -739,13 +737,18 @@
   const stage = root.querySelector(".depth__stage");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const IMAGES = [
-    "gallery/thumbs/photo-04.jpg", "gallery/posters/reel-02.jpg", "gallery/thumbs/photo-01.jpg",
-    "gallery/thumbs/photo-05.jpg", "gallery/posters/reel-01.jpg", "gallery/thumbs/photo-02.jpg",
-    "gallery/posters/reel-04.jpg", "gallery/thumbs/photo-03.jpg", "gallery/posters/reel-03.jpg",
-    "gallery/thumbs/photo-06.jpg", "gallery/posters/reel-05.jpg", "gallery/thumbs/photo-07.jpg",
-    "gallery/posters/reel-06.jpg",
-  ];
+  // the club's photos from the dashboard gallery (Instagram / YouTube items use their cover picture)
+  fetch("/api/gallery").then((r) => r.json()).then((d) => {
+    const pics = (d && Array.isArray(d.items) ? d.items : []).map((x) => {
+      const u = String(x.url || ""), ig = u.match(/instagram\.com\/(?:reel|reels|p|tv)\/([a-zA-Z0-9_-]+)/i), yt = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/i);
+      if (ig) return `/api/gallery/ig-thumb?id=${ig[1]}`;
+      if (yt) return `https://img.youtube.com/vi/${yt[1]}/hqdefault.jpg`;
+      return x.type === "video" ? "" : u;
+    }).filter(Boolean);
+    if (pics.length) build(pics); // no photos uploaded yet: the section shows just its title
+  }).catch(() => {});
+
+  function build(IMAGES) {
   // settings (same ideas as the reference: count, depth, spread, speed, entry burst, scroll boost, rotation)
   const COUNT = innerWidth < 700 ? 24 : 40;
   const DEPTH = 2200;          // how far back the tunnel goes (px)
@@ -814,6 +817,7 @@
 
   if (reduce) { size(); cards.forEach(place); } // still picture for reduced motion
   else cards.forEach(place);
+  }
 })();
 
 /* ==== Gallery "All": Drift Wall ==== */

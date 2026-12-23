@@ -24,7 +24,7 @@ export default function RHShell({ page, children }: { page: string; children: Re
       <div dangerouslySetInnerHTML={{ __html: FOOTER_HTML }} />
       <Script src="/content.js?v=20261224a" strategy="afterInteractive" onLoad={() => setContentReady(true)} onReady={() => setContentReady(true)} />
       <Script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js" strategy="afterInteractive" onReady={() => setLenisDone(true)} onError={() => setLenisDone(true)} />
-      {contentReady && lenisDone && <Script src="/main.js?v=20261224g" strategy="afterInteractive" />}
+      {contentReady && lenisDone && <Script src="/main.js?v=20261224h" strategy="afterInteractive" />}
     </div>
   );
 }

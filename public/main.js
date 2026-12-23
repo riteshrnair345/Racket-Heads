@@ -842,11 +842,13 @@
 
   // settings (same names and ideas as the component)
   const cfg = () => {
-    // fit whole photos across the screen: the columns always fit inside the wall's width
+    // Fill the wall's whole width at any window size, zoom or browser: work out how many columns of about
+    // 260px fit, then stretch the tiles so the columns use all the space (no empty strips at the sides).
     const phone = innerWidth < 700, W = wall.clientWidth || innerWidth;
-    const columns = phone ? 2 : innerWidth < 900 ? 3 : innerWidth < 1300 ? 4 : 5;
     const gap = phone ? 12 : 18, side = phone ? 12 : Math.round(W * 0.05);
-    const tileWidth = Math.floor(Math.min(phone ? 999 : 240, (W - side * 2) / columns - gap));
+    const room = W - side * 2;
+    const columns = phone ? 2 : Math.min(6, Math.max(3, Math.round((room + gap) / (260 + gap))));
+    const tileWidth = Math.floor((room + gap) / columns - gap);
     return {
       columns, tileWidth, tileHeight: Math.round(tileWidth * 0.66), gap,
       tilt: 0, turn: 0, roll: 0, depth: 0, speed: 42, variance: 0.45, parallax: 0,

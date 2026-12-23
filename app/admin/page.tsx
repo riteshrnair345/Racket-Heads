@@ -1481,6 +1481,8 @@ function GalleryThumb({ item }: { item: any }) {
       <p className="text-[12px] text-rose-600">It won&apos;t show on the website. You can delete it.</p>
     </div>
   );
+  const cover = item.type === 'video' && /^\/media\/[^?#]+\.mp4$/i.test(item.url) ? item.url.replace(/\.mp4$/i, '.jpg') : '';
+  if (cover) return <img src={cover} alt={item.alt || 'Gallery video'} className="w-full h-full object-cover" loading="lazy" decoding="async" onError={() => setMissing(true)} />;
   return item.type === 'video'
     ? <video src={`${item.url}#t=0.1`} preload="metadata" className="w-full h-full object-cover" muted playsInline onError={() => setMissing(true)} />
     : <img src={item.thumb || item.url} alt={item.alt || 'Gallery photo'} className="w-full h-full object-cover" loading="lazy" decoding="async" onError={() => setMissing(true)} />;

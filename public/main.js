@@ -97,8 +97,10 @@
     if (!evList) return;
     const regUrl = bk.registerUrl || S.links.book || "book.html";
     const withEvent = (id) => regUrl + (regUrl.includes("?") ? "&" : "?") + "event=" + encodeURIComponent(id);
-    list = list.filter((ev) => phaseOf(ev) !== "gone");
     lastEvents = list;
+    // only events with registration open: closing one in the dashboard takes it off the home page,
+    // and opening it (or adding a new open one) brings it back. With none open, the "Between sessions" card shows.
+    list = list.filter((ev) => ev.open && phaseOf(ev) !== "gone");
     const anyOpen = list.some((ev) => ev.open && phaseOf(ev) === "upcoming");
     if (evKicker) evKicker.textContent = anyOpen ? "Pick a weekend slot and lock in your spot." : "Weekend slots drop ahead of each session.";
     if (!list.length) { evList.innerHTML = ""; if (evEmpty) evEmpty.hidden = false; return; }
@@ -146,7 +148,7 @@
   if (evList) setInterval(() => { if (lastEvents.length) renderEvents(lastEvents); }, 60e3);
   if (evList) {
     renderEvents([]); // calm default until (or unless) the club's data arrives
-    // every upcoming event, open or closed, so a closed one never looks cancelled
+    // the club's upcoming events; renderEvents keeps the ones with registration open
     allEvents().then((d) => {
       if (d && d.success && Array.isArray(d.events)) return renderEvents(upcoming(d.events).map(fromAllEvents));
       return getJSON("/api/registration-status").then((r) => {

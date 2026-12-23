@@ -855,6 +855,7 @@
   const columnFactor = (i, v) => 1 + v * ((((i * 0.6180339887 + 0.35) % 1) * 2) - 1);
 
   let plane, tracks = [], meta = [], offsets = [], velocities = [], base = [];
+  let builtFor = 0; // the wall height the tiles were built for
   let hoveredCol = -1, pointer = { x: 0, y: 0 }, damped = { x: 0, y: 0 }, last = null, running = false, C;
 
   function collectItems() {
@@ -878,9 +879,12 @@
     wall.style.setProperty("--dw-gap", C.gap + "px");
     const cols = Array.from({ length: C.columns }, () => []);
     items.forEach((it, i) => cols[i % C.columns].push(it));
-    // a column needs enough tiles; reuse the list when there are few photos
-    cols.forEach((col, c) => { let k = c; while (col.length < 4) col.push(items[k++ % items.length]); });
-    const unit = C.tileHeight + C.gap, H = wall.clientHeight || 640;
+    // every column gets the same number of tiles (reusing the list when needed): the columns are centred
+    // together, so a shorter column would start too high and run out, leaving an empty space
+    const perCol = Math.max(4, ...cols.map((col) => col.length));
+    cols.forEach((col, c) => { let k = c; while (col.length < perCol) col.push(items[k++ % items.length]); });
+    const unit = C.tileHeight + C.gap, H = Math.max(wall.clientHeight, 640);
+    builtFor = Math.max(builtFor, wall.clientHeight);
     plane = document.createElement("div");
     plane.className = "drift-wall__plane";
     tracks = []; meta = [];
@@ -888,7 +892,8 @@
       const colEl = document.createElement("div"); colEl.className = "drift-wall__col";
       const track = document.createElement("div"); track.className = "drift-wall__track";
       const copyHeight = Math.max(unit, col.length * unit);
-      const copies = Math.max(2, Math.ceil((H * 1.6) / copyHeight) + 1);
+      // enough repeats to fill the wall at any point of the loop: two loops plus the wall's height, and one spare
+      const copies = 3 + Math.ceil(H / copyHeight);
       for (let k = 0; k < copies; k++) col.forEach((it) => {
         const tile = document.createElement("button");
         tile.type = "button"; tile.className = "drift-wall__tile"; tile.dataset.col = c; tile.dataset.i = it.i;
@@ -961,5 +966,7 @@
   const waitForTiles = new MutationObserver(() => { if (grid.querySelector(".tile:not(.tile--ph)")) { waitForTiles.disconnect(); setTimeout(build, 300); } });
   waitForTiles.observe(grid, { childList: true, subtree: true });
   if (grid.querySelector(".tile:not(.tile--ph)")) build();
+  // the wall's height changes with the window (and is 0 while hidden): rebuild when it grows past what was built for
+  new ResizeObserver(() => { const h = wall.clientHeight; if (plane && h > builtFor + 40) { builtFor = h; build(); } }).observe(wall);
   let rt, lastCols = 0; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { const k = cfg().columns + ":" + cfg().tileWidth; if (k !== lastCols) { lastCols = k; build(); } }, 200); });
 })();

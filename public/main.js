@@ -323,6 +323,8 @@
     if (ig) return { id, type: "video", src: `/api/gallery/ig-thumb?id=${ig}`, link: url, ratio: 1.7778, caption };
     if (yt) return { id, type: "video", src: `https://img.youtube.com/vi/${yt}/hqdefault.jpg`, link: url, ratio: 0.5625, caption };
     // photos come with a small preview for the grid; the full photo opens in the viewer
+    // videos kept in the site's /media folder come with a cover picture of the same name (.jpg)
+    if (x.type === "video") return /^\/media\/[^?#]+\.mp4$/i.test(url) ? { id, type: "video", src: url, poster: url.replace(/\.mp4$/i, ".jpg"), caption } : { id, type: "video", src: url, caption };
     return x.type === "video" ? { id, type: "video", src: url, caption } : { id, type: "photo", src: url, thumb: x.thumb || url, caption };
   }
   // Check a dashboard item really loads (and learn its shape) before it goes in the grid,
@@ -334,7 +336,13 @@
       const finish = (ok, w, h) => { if (settled) return; settled = true; done(ok ? Object.assign(it, w && h ? { ratio: h / w } : {}) : null); };
       // a slow file (weak mobile data) still goes in, with a standard shape; only files that fail are left out
       setTimeout(() => finish(true, it.type === "video" ? 9 : 4, it.type === "video" ? 16 : 3), 2500);
-      if (it.type === "video") {
+      if (it.type === "video" && it.poster) {
+        // the cover picture has the video's shape and is far smaller than the video
+        const img = new Image();
+        img.onload = () => finish(true, img.naturalWidth, img.naturalHeight);
+        img.onerror = () => finish(false);
+        img.src = it.poster;
+      } else if (it.type === "video") {
         const v = document.createElement("video");
         v.preload = "metadata"; v.muted = true;
         v.onloadedmetadata = () => finish(true, v.videoWidth, v.videoHeight);

@@ -36,7 +36,10 @@ export async function POST(request: Request) {
     }
 
     const items = await getGalleryItems();
-    
+    // a link to a file on this website (e.g. https://racketheads.club/media/clip.mp4) is saved as /media/clip.mp4,
+    // so it loads straight from this site without a redirect
+    const cleanUrl = url.trim().replace(/^https?:\/\/(?:www\.)?racketheads\.club(?=\/)/i, '');
+
     const isVideo = type === 'video' || (
       url.match(/\.(mp4|webm|ogg|mov|m4v|avi)$/i) || 
       url.includes('/video/upload/') ||
@@ -47,7 +50,7 @@ export async function POST(request: Request) {
 
     const newItem: GalleryItem = {
       id: `gal_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
-      url: url.trim(),
+      url: cleanUrl,
       alt: alt?.trim() || 'Gallery Media',
       type: isVideo ? 'video' : 'image',
       createdAt: new Date().toISOString()

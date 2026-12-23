@@ -3,8 +3,8 @@
 import { useRef, useState } from 'react';
 
 // checked for colour-blind readers and against white
-export const PURPLE = '#5B3FA8';
-export const GOLD = '#C08A00';
+export const PURPLE = 'var(--rh-chart-1, #5B3FA8)'; // lighter in dark mode (globals.css)
+export const GOLD = 'var(--rh-chart-2, #C08A00)';
 
 export type Bar = { name: string; color: string; value: number };
 export type Group = { key: string; tick: string; title: string; bars: Bar[] };

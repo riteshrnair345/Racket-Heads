@@ -8,9 +8,8 @@ export const NAV_HTML = `<header class="nav" id="nav">
       <a href="/gallery">Gallery</a>
       <a href="/#session">Itinerary</a>
       <a href="/feedback">Feedback</a>
-      <a class="nav__book" href="/#join">Join Us</a>
+      <a class="nav__book" href="/#events">Join Us</a>
     </nav>
-    <a class="nav__cta" href="/register">Book Now</a>
   </header>`;
 
 export const FOOTER_HTML = `<footer class="footer footer--cols">
@@ -21,7 +20,7 @@ export const FOOTER_HTML = `<footer class="footer footer--cols">
         <a href="/gallery">Gallery</a>
         <a href="/#session">Itinerary</a>
         <a href="/feedback">Feedback</a>
-        <a href="/#join">Join Us</a>
+        <a href="/#events">Join Us</a>
       </nav>
       <nav class="fcol" aria-label="Legal">
         <h4>Legal</h4>

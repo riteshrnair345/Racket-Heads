@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const zip = new JSZip();
     
     // 1. Define the CSV header
-    const headers = ['Name', 'Phone Number', 'Age', 'Proficiency', 'Duration', 'Heard From', 'Registration Date', 'Image Filename', 'QR Code URL', 'Check-in Status'];
+    const headers = ['Name', 'Phone Number', 'Age', 'Gender', 'Proficiency', 'Duration', 'Heard From', 'Registration Date', 'Image Filename', 'QR Code URL', 'Check-in Status'];
     
     // Map players to CSV rows and fetch their QR codes
     const qrcodeFolder = zip.folder("qrcodes");
@@ -64,6 +64,7 @@ export async function GET(request: Request) {
         `"${player.name.replace(/"/g, '""')}"`,
         `"${formattedPhone}"`,
         `"${player.age || ''}"`,
+        `"${player.gender || ''}"`,
         `"${player.proficiency}"`,
         `"${player.duration}"`,
         `"${player.heardFrom}"`,

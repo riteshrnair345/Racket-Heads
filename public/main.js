@@ -314,6 +314,9 @@
     const url = String(x.url || ""); if (!url) return null;
     const caption = x.alt && x.alt !== "Gallery Media" ? x.alt : "";
     const id = String(x.id || url.split("/").pop());
+    // one of the design's own files: keep its cover picture and small version
+    const own = (S.gallery || []).find((g) => g.src.replace(/^\//, "") === url.replace(/^\//, ""));
+    if (own) return Object.assign({}, own, { id, caption: caption || own.caption });
     const ig = igIdOf(url), yt = ytIdOf(url);
     if (ig) return { id, type: "video", src: `/api/gallery/ig-thumb?id=${ig}`, link: url, ratio: 1.7778, caption };
     if (yt) return { id, type: "video", src: `https://img.youtube.com/vi/${yt}/hqdefault.jpg`, link: url, ratio: 0.5625, caption };

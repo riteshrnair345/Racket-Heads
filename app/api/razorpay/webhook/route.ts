@@ -117,6 +117,7 @@ export async function POST(request: Request) {
       }
 
       existingPlayer.lastActive = now;
+      if (draft?.gender) existingPlayer.gender = draft.gender;
       if (formattedPhone && !existingPlayer.phone) existingPlayer.phone = formattedPhone;
       if (name && (!existingPlayer.name || existingPlayer.name === 'Participant')) existingPlayer.name = name;
 
@@ -135,6 +136,7 @@ export async function POST(request: Request) {
         email,
         phone: formattedPhone,
         age: draft?.age || '',
+        gender: draft?.gender,
         proficiency: draft?.proficiency || 'Amateur',
         duration: draft?.duration || '1-3 years',
         shoes: draft?.shoes || 'Required',

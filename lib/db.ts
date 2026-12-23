@@ -1,4 +1,5 @@
 import Redis from 'ioredis';
+import { sessionPhase } from './sessionTime';
 
 const redisUrl = process.env.KV_REDIS_URL || process.env.REDIS_URL || process.env.UPSTASH_REDIS_URL || '';
 
@@ -7,6 +8,9 @@ if (!redisUrl) {
 }
 
 export const kv = new Redis(redisUrl);
+
+// The data names below (twb_*) are the ones the club's live database already uses. Don't rename them:
+// a new name means the app looks in an empty place and the players and events seem to vanish.
 
 export interface Event {
   id: string;
@@ -42,6 +46,7 @@ export interface Player {
   email: string;
   phone: string;
   age?: string;
+  gender?: string;
   proficiency: string;
   duration: string;
   shoes: string;
@@ -222,8 +227,8 @@ export async function generateNextPlayerId(): Promise<string> {
   let maxId = 0;
 
   for (const player of players) {
-    if (player.id.startsWith('TWB-')) {
-      const num = parseInt(player.id.replace('TWB-', ''), 10);
+    if (player.id.startsWith('RHK-') || player.id.startsWith('TWB-')) {
+      const num = parseInt(player.id.replace(/^(RHK-|TWB-)/, ''), 10);
       if (!isNaN(num) && num > maxId) {
         maxId = num;
       }
@@ -238,6 +243,7 @@ export interface PendingRegistration {
   email: string;
   phone: string;
   age?: string;
+  gender?: string;
   proficiency: string;
   duration: string;
   shoes: string;
@@ -276,6 +282,7 @@ export interface OrderRegistrationData {
   email: string;
   phone: string;
   age?: string;
+  gender?: string;
   proficiency?: string;
   duration?: string;
   shoes?: string;
@@ -321,90 +328,27 @@ export interface GalleryItem {
 
 const GALLERY_KEY = 'twb_gallery';
 
+// What the gallery shows until something is added or removed in the admin: the same photos and videos as the design (content.js)
 export const DEFAULT_GALLERY_ITEMS: GalleryItem[] = [
-  {
-    id: "gal_1",
-    url: "/uploads/upload_1784530584477-865641431.jpg",
-    alt: "RacketHeads Kochi Squad on Court",
-    type: "image",
-    createdAt: "2026-07-20T12:26:00.000Z"
-  },
-  {
-    id: "gal_2",
-    url: "/uploads/upload_1784530539969-112259766.jpg",
-    alt: "RacketHeads Badminton Action",
-    type: "image",
-    createdAt: "2026-07-20T12:25:00.000Z"
-  },
-  {
-    id: "gal_3",
-    url: "/uploads/upload_1784530226010-378221633.jpg",
-    alt: "Court Warmup and Smashes",
-    type: "image",
-    createdAt: "2026-07-20T12:20:00.000Z"
-  },
-  {
-    id: "gal_4",
-    url: "/uploads/upload_1784530196186-313953377.jpg",
-    alt: "Badminton Doubles Session",
-    type: "image",
-    createdAt: "2026-07-20T12:19:00.000Z"
-  },
-  {
-    id: "gal_5",
-    url: "/uploads/upload_1784529967483-321472478.jpg",
-    alt: "Weekend Game Rally",
-    type: "image",
-    createdAt: "2026-07-20T12:16:00.000Z"
-  },
-  {
-    id: "gal_6",
-    url: "/uploads/upload_1784529751203-991221310.jpg",
-    alt: "Match Highlights",
-    type: "image",
-    createdAt: "2026-07-20T12:12:00.000Z"
-  },
-  {
-    id: "gal_7",
-    url: "/uploads/upload_1784529740897-211596810.jpg",
-    alt: "Community Smiles",
-    type: "image",
-    createdAt: "2026-07-20T12:12:00.000Z"
-  },
-  {
-    id: "gal_8",
-    url: "/uploads/upload_1784529488207-659977027.jpg",
-    alt: "Post Match Energy",
-    type: "image",
-    createdAt: "2026-07-20T12:08:00.000Z"
-  },
-  {
-    id: "gal_9",
-    url: "/uploads/upload_1784529419919-496364669.jpg",
-    alt: "Warmup & Squad Energy",
-    type: "image",
-    createdAt: "2026-07-20T12:06:00.000Z"
-  },
-  {
-    id: "gal_v1",
-    url: "/uploads/upload_1784529617794-310052347.mp4",
-    alt: "Smash Rally Reel",
-    type: "video",
-    createdAt: "2026-07-20T12:10:00.000Z"
-  },
-  {
-    id: "gal_v2",
-    url: "/uploads/upload_1784529661715-787593625.mp4",
-    alt: "Court Highlights & Action",
-    type: "video",
-    createdAt: "2026-07-20T12:11:00.000Z"
-  }
+  { id: "start_photo_04", url: "/gallery/photos/photo-04.jpg", alt: "Full house", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_reel_02", url: "/gallery/videos/reel-02.mp4", alt: "Rally time", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_photo_01", url: "/gallery/photos/photo-01.jpg", alt: "Weekend squad", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_photo_05", url: "/gallery/photos/photo-05.jpg", alt: "The whole crew", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_reel_01", url: "/gallery/videos/reel-01.mp4", alt: "Net play", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_photo_02", url: "/gallery/photos/photo-02.jpg", alt: "Team RacketHeads", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_reel_04", url: "/gallery/videos/reel-04.mp4", alt: "Point won", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_photo_03", url: "/gallery/photos/photo-03.jpg", alt: "Game face on", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_reel_03", url: "/gallery/videos/reel-03.mp4", alt: "Quick exchange", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_photo_06", url: "/gallery/photos/photo-06.jpg", alt: "Squad on court", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_reel_05", url: "/gallery/videos/reel-05.mp4", alt: "Smash rally", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_photo_07", url: "/gallery/photos/photo-07.jpg", alt: "Badminton action", type: "image", createdAt: "2026-07-20T12:00:00.000Z" },
+  { id: "start_reel_06", url: "/gallery/videos/reel-06.mp4", alt: "Court highlights", type: "video", createdAt: "2026-07-20T12:00:00.000Z" },
 ];
 
 export async function getGalleryItems(): Promise<GalleryItem[]> {
   try {
     const data = await kv.get(GALLERY_KEY);
-    if (!data) return DEFAULT_GALLERY_ITEMS;
+    if (!data) return [...DEFAULT_GALLERY_ITEMS];
     
     let items: GalleryItem[] = [];
     if (typeof data === 'string') {
@@ -416,12 +360,12 @@ export async function getGalleryItems(): Promise<GalleryItem[]> {
     // Filter out invalid or empty items
     const validItems = items.filter(it => it && it.url && typeof it.url === 'string' && it.url.trim().length > 0);
     if (validItems.length === 0) {
-      return DEFAULT_GALLERY_ITEMS;
+      return [...DEFAULT_GALLERY_ITEMS];
     }
     return validItems;
   } catch (e) {
     console.error("Failed to parse Gallery JSON from Redis", e);
-    return DEFAULT_GALLERY_ITEMS;
+    return [...DEFAULT_GALLERY_ITEMS];
   }
 }
 
@@ -433,9 +377,13 @@ export async function saveGalleryItems(items: GalleryItem[]): Promise<void> {
 
 const VIEWS_KEY = 'twb_analytics:total_views';
 const LOCATIONS_KEY = 'twb_analytics:locations';
+const DAILY_KEY = 'twb_analytics:daily'; // hash: "2026-12-21" (India time) -> views that day
+const DAY_MS = 86400000;
+const indiaDay = (time: number) => new Date(time + 5.5 * 3600000).toISOString().slice(0, 10);
 
 export async function incrementPageView(location?: string): Promise<void> {
   await kv.incr(VIEWS_KEY);
+  await kv.hincrby(DAILY_KEY, indiaDay(Date.now()), 1);
   if (location && location !== 'Unknown') {
     // Increment the score for this location in the sorted set
     await kv.zincrby(LOCATIONS_KEY, 1, location);
@@ -447,6 +395,16 @@ export interface AnalyticsData {
   topLocations: { location: string; count: number }[];
   pendingDrafts: number;
   draftNames?: string[];
+  /** Last 30 days, oldest first. Days before `dailySince` were not counted. */
+  daily: { date: string; views: number }[];
+  dailySince: string | null;
+  /** Last 8 finished sessions, oldest first */
+  sessions: { id: string; name: string; date: string; signedUp: number; cameIn: number }[];
+  /** Last 8 weeks (Monday to Sunday), oldest first */
+  newPlayers: { weekStart: string; count: number }[];
+  playerCount: number;
+  averageRating: number | null;
+  feedbackCount: number;
 }
 
 export async function getAnalyticsData(): Promise<AnalyticsData> {
@@ -485,7 +443,43 @@ export async function getAnalyticsData(): Promise<AnalyticsData> {
     }
   }
 
-  return { totalViews, topLocations, pendingDrafts, draftNames };
+  // --- graphs ---
+  const now = Date.now();
+  const [counted, players, events, feedbacks] = await Promise.all([kv.hgetall(DAILY_KEY), getPlayers(), getEvents(), getFeedbacks()]);
+  const daily = Array.from({ length: 30 }, (_, i) => {
+    const date = indiaDay(now - (29 - i) * DAY_MS);
+    return { date, views: Number(counted[date] || 0) };
+  });
+  const dailySince = Object.keys(counted).sort()[0] ?? null;
+
+  const sessions = events
+    .filter((e) => ['ended', 'gone'].includes(sessionPhase(e.date, e.time)))
+    .map((e) => {
+      const regs = players.flatMap((p) => (p.registrations || []).filter((r) => r.eventId === e.id && r.registrationStatus !== 'Waitlisted'));
+      return { id: e.id, name: e.name, date: e.date, signedUp: regs.length, cameIn: regs.filter((r) => r.checkInStatus === 'Checked In').length };
+    })
+    .filter((e) => e.signedUp > 0)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-8);
+
+  const today = Date.parse(indiaDay(now)); // midnight, as a plain calendar day
+  const monday = today - ((new Date(today).getUTCDay() + 6) % 7) * DAY_MS;
+  const newPlayers = Array.from({ length: 8 }, (_, i) => {
+    const start = new Date(monday - (7 - i) * 7 * DAY_MS).toISOString().slice(0, 10);
+    const end = new Date(monday - (6 - i) * 7 * DAY_MS).toISOString().slice(0, 10);
+    const count = players.filter((p) => {
+      const joined = Date.parse(p.firstSeen);
+      if (isNaN(joined)) return false;
+      const day = indiaDay(joined);
+      return day >= start && day < end;
+    }).length;
+    return { weekStart: start, count };
+  });
+
+  const rated = feedbacks.filter((f) => f.overallRating > 0);
+  const averageRating = rated.length ? rated.reduce((n, f) => n + f.overallRating, 0) / rated.length : null;
+
+  return { totalViews, topLocations, pendingDrafts, draftNames, daily, dailySince, sessions, newPlayers, playerCount: players.length, averageRating, feedbackCount: rated.length };
 }
 
 export interface FeedbackSettings {

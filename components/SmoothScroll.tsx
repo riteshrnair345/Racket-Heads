@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import Script from 'next/script';
 
-type LenisInstance = { raf: (t: number) => void; destroy: () => void };
+type LenisInstance = { raf: (t: number) => void; destroy: () => void; resize: () => void };
 type LenisWindow = Window & { Lenis?: new (options: Record<string, unknown>) => LenisInstance };
 
 /**
@@ -18,6 +18,7 @@ export default function SmoothScroll() {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     let lenis: LenisInstance | null = null;
     let frame = 0;
+    let grow: ResizeObserver | null = null;
     const loop = (t: number) => { lenis?.raf(t); frame = requestAnimationFrame(loop); };
     // boxes and pop-ups that scroll by themselves keep their normal scrolling
     const scrollsItself = (node: Element) =>
@@ -28,10 +29,14 @@ export default function SmoothScroll() {
       const Lenis = (window as LenisWindow).Lenis;
       const on = !!Lenis && wide.matches && !reduce.matches;
       if (on && !lenis) {
-        lenis = new Lenis({ lerp: 0.14, smoothWheel: true, wheelMultiplier: 1, prevent: scrollsItself });
+        // Watch the body, not <html>: <html> is pinned to the window's height (h-full), so its size never
+        // changes and the scroll limit stayed at the first page's height (a long Players list got stuck).
+        lenis = new Lenis({ lerp: 0.14, smoothWheel: true, wheelMultiplier: 1, prevent: scrollsItself, content: document.body });
+        grow = new ResizeObserver(() => lenis?.resize());
+        grow.observe(document.body);
         frame = requestAnimationFrame(loop);
       } else if (!on && lenis) {
-        cancelAnimationFrame(frame); lenis.destroy(); lenis = null;
+        cancelAnimationFrame(frame); grow?.disconnect(); lenis.destroy(); lenis = null;
       }
     };
     start.current = update;
@@ -42,6 +47,7 @@ export default function SmoothScroll() {
       wide.removeEventListener('change', update);
       reduce.removeEventListener('change', update);
       cancelAnimationFrame(frame);
+      grow?.disconnect();
       lenis?.destroy();
     };
   }, []);

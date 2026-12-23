@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getPlayerByQrId, upsertPlayer, getEvents } from '@/lib/db';
 import { requireAdmin } from '@/lib/admin-auth';
+import { pickCheckInEvent, wrongSessionMessage } from '@/lib/checkInEvent';
 
 export async function POST(request: Request) {
   try {
@@ -24,14 +25,8 @@ export async function POST(request: Request) {
     const events = await getEvents();
     let targetEventId = eventId;
     
-    if (!targetEventId) {
-      const activeEvents = events.filter(e => e.isActive);
-      if (activeEvents.length > 0) {
-        targetEventId = activeEvents[0].id;
-      } else {
-        targetEventId = 'legacy_event';
-      }
-    }
+    const bookedIds = (player.registrations || []).map(r => r.eventId);
+    if (!targetEventId) targetEventId = pickCheckInEvent(events, bookedIds);
 
     const now = new Date().toISOString();
 
@@ -42,7 +37,8 @@ export async function POST(request: Request) {
     const regIndex = player.registrations.findIndex(r => r.eventId === targetEventId);
     
     if (regIndex === -1) {
-      return NextResponse.json({ success: false, error: 'Player not registered for this event', name: player.name });
+      const error = wrongSessionMessage(events, bookedIds);
+      return NextResponse.json({ success: false, error, name: player.name });
     }
 
     const registration = player.registrations[regIndex];

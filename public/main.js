@@ -801,14 +801,17 @@
       const u = String(x.url || ""), ig = u.match(/instagram\.com\/(?:reel|reels|p|tv)\/([a-zA-Z0-9_-]+)/i), yt = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/i);
       if (ig) return `/api/gallery/ig-thumb?id=${ig[1]}`;
       if (yt) return `https://img.youtube.com/vi/${yt[1]}/hqdefault.jpg`;
-      return x.type === "video" ? "" : (x.thumb || u);
+      if (x.type === "video") return /^\/media\/[^?#]+\.mp4$/i.test(u) ? u.replace(/\.mp4$/i, ".jpg") : ""; // club videos: their cover picture
+      return x.thumb || u;
     }).filter(Boolean);
-    if (pics.length) build(pics); // no photos uploaded yet: the section shows just its title
+    if (pics.length) build([...new Set(pics)]); // no photos uploaded yet: the section shows just its title
   }).catch(() => {});
 
   function build(IMAGES) {
   // settings (same ideas as the reference: count, depth, spread, speed, entry burst, scroll boost, rotation)
-  const COUNT = innerWidth < 700 ? 24 : 40;
+  // As many cards as there are different photos (up to 40 on phones, 44 on computers), so the same
+  // photo is never on screen twice; with very few photos some repeat rather than leave the tunnel empty.
+  const COUNT = Math.min(innerWidth < 700 ? 40 : 44, Math.max(IMAGES.length, 18));
   const DEPTH = 2200;          // how far back the tunnel goes (px)
   const NEAR = 520;           // cards fade out as they pass this point
   const SPEED = 150;          // px per second at rest
@@ -818,20 +821,31 @@
   const ROTATION = -5;        // degrees per second (counter-clockwise)
 
   const rand = (a, b) => a + Math.random() * (b - a);
+  // Photos wait in a shuffled queue: a card takes the next one, and gives its old one back to the end of the
+  // queue when it flies past. Nothing on screen is ever the same photo twice, and every photo gets its turn.
+  const queue = IMAGES.slice();
+  for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; }
+  const nextPic = (old) => { if (old) queue.push(old); return queue.shift(); };
+  // Even spacing so there are no clumps or holes: the cards are spread evenly along the tunnel's length,
+  // and each new card comes in a "golden angle" round from the one before, which fills the ring evenly.
+  const LOOP = DEPTH + NEAR + 120, GOLD = Math.PI * (3 - Math.sqrt(5));
+  let spawn = Math.floor(Math.random() * 1000);
+  const aim = (c) => { spawn++; c.angle = spawn * GOLD + rand(-0.12, 0.12); c.radius = 0.75 + 0.8 * ((spawn * 0.6180339887) % 1); } // radius reaches the corners;
   const cards = [];
   for (let i = 0; i < COUNT; i++) {
     const el = document.createElement("figure");
     el.className = "depth__card";
     const img = new Image();
-    img.src = IMAGES[i % IMAGES.length];
-    img.alt = ""; img.decoding = "async"; img.loading = "lazy";
+    img.alt = ""; img.decoding = "async";
+    img.src = nextPic();
     el.appendChild(img);
     stage.appendChild(el);
-    // place cards on a ring around the middle so the title stays clear
-    const angle = (i / COUNT) * Math.PI * 2 + rand(-0.2, 0.2);
-    const radius = rand(0.8, 1.25);
-    cards.push({ el, angle, radius, z: -rand(0, DEPTH), tilt: rand(-8, 8) });
+    const c = { el, img, z: NEAR + 120 - LOOP * (i + rand(0.3, 0.7)) / COUNT, tilt: rand(-8, 8) };
+    aim(c); cards.push(c);
   }
+  // load every photo once ahead of time, so a card never shows up empty while its picture loads
+  const warm = [];
+  new IntersectionObserver(([e], o) => { if (e.isIntersecting) { queue.forEach((u) => { const im = new Image(); im.src = u; warm.push(im); }); o.disconnect(); } }, { rootMargin: "1500px 0px" }).observe(root);
 
   let w = 0, h = 0;
   const size = () => { const r = root.getBoundingClientRect(); w = r.width; h = r.height; };
@@ -846,14 +860,17 @@
   }, { threshold: 0.05 }).observe(root);
 
   function place(c) {
-    const spreadX = w * 0.5, spreadY = h * 0.5;
-    const x = Math.cos(c.angle) * c.radius * spreadX;
-    const y = Math.sin(c.angle) * c.radius * spreadY;
+    const spreadX = w * 0.5, spreadY = h * (h > w ? 0.7 : 0.5); // tall phone screens: reach the top and bottom too
+    // the ring turns inside the screen's own shape (instead of turning the whole stage), so on a tall phone
+    // the photos keep filling the top and bottom rather than drifting off the sides as it turns
+    const a = c.angle + rot * Math.PI / 180;
+    const x = Math.cos(a) * c.radius * spreadX;
+    const y = Math.sin(a) * c.radius * spreadY;
     // fade in from the far end, fade out as it comes past the viewer
     const far = Math.min(1, Math.max(0, (c.z + DEPTH - 500) / 1100)); // far-away photos (near the middle) stay faint
     const near = Math.min(1, Math.max(0, (NEAR - c.z) / 260));
     c.el.style.opacity = (far * near).toFixed(3);
-    c.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${c.z.toFixed(1)}px) rotate(${c.tilt}deg)`;
+    c.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${c.z.toFixed(1)}px) rotate(${c.tilt}deg)`; // photos stay upright (just a slight tilt) while the ring swirls
   }
 
   function tick(now) {
@@ -864,10 +881,9 @@
     boost *= 0.92;
     const v = SPEED * (burst + boost);
     rot += ROTATION * dt;
-    stage.style.transform = `rotate(${rot.toFixed(2)}deg)`;
     for (const c of cards) {
       c.z += v * dt;
-      if (c.z > NEAR + 120) { c.z = -DEPTH; c.angle += rand(-0.6, 0.6); c.radius = rand(0.8, 1.25); }
+      if (c.z > NEAR + 120) { c.z -= LOOP; aim(c); c.img.src = nextPic(c.img.getAttribute("src")); }
       place(c);
     }
     requestAnimationFrame(tick);

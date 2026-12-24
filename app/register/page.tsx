@@ -1,12 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Calendar, Clock, MapPin } from 'lucide-react';
+import { Calendar, Clock, MapPin, Mail, RotateCcw } from 'lucide-react';
 import Script from 'next/script';
 import RHShell from '@/components/rh/Shell';
 import { checkName, checkEmail, checkPhone, checkAge } from '@/lib/validate';
 import { sessionPhase } from '@/lib/sessionTime';
 import { checkEmailDeliverable } from '@/lib/emailCheck';
+import RegTicket from '@/components/ticket/RegTicket';
 
 type EventStatus = {
   id: string;
@@ -95,7 +96,7 @@ export default function Register() {
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ticketData, setTicketData] = useState<{ qrId: string; name: string; isWaitlisted: boolean; isDoubles?: boolean } | null>(null);
+  const [ticketData, setTicketData] = useState<{ qrId: string; name: string; isWaitlisted: boolean; isDoubles?: boolean; event?: { name?: string; date?: string; time?: string; venue?: string } | null } | null>(null);
   
   // Registration limit states
   const [isCheckingStatus, setIsCheckingStatus] = useState(true);
@@ -159,6 +160,23 @@ export default function Register() {
     setFormData(newFormData);
     localStorage.setItem('rhk_register_draft', JSON.stringify(newFormData));
   };
+
+  // when the ticket appears after registering, start at the top so the "Your ticket" heading is seen first
+  useEffect(() => {
+    if (ticketData) window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [ticketData]);
+
+  // Local design preview only (never on the live site): /register?preview=ticket shows the "You're in" screen
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'development') return;
+    if (new URLSearchParams(window.location.search).get('preview') !== 'ticket') return;
+    setTicketData({
+      qrId: btoa('RHK-0042-preview@example.com').replace(/=/g, ''),
+      name: 'Athul',
+      isWaitlisted: false,
+      event: { name: 'Sunday Smash', date: '2026-12-27', time: '6:00 – 8:00 PM', venue: 'Kadavanthra indoor courts, Kochi' },
+    });
+  }, []);
 
   useEffect(() => {
     // 1. Fetch Draft Data
@@ -298,7 +316,7 @@ export default function Register() {
 
         if (data.success && data.qrId) {
           // Show success state instantly
-          setTicketData({ qrId: data.qrId, name: data.name, isWaitlisted: data.isWaitlisted || false, isDoubles: selectedEvent?.eventType === 'doubles' });
+          setTicketData({ qrId: data.qrId, name: data.name, isWaitlisted: data.isWaitlisted || false, isDoubles: selectedEvent?.eventType === 'doubles', event: selectedEvent ? { name: selectedEvent.name, date: selectedEvent.date, time: selectedEvent.time, venue: selectedEvent.venue } : null });
           setIsLoading(false);
         } else {
           setError(data.error || "Failed to register. Please try again.");
@@ -414,8 +432,9 @@ export default function Register() {
       <link rel="preconnect" href="https://cloudflare-dns.com" crossOrigin="anonymous" />
       <section className="page-hero legal-hero book-hero" id="hero">
         <div className="page-hero__inner">
-          <h1>Register</h1>
-          <p className="kicker kicker--light">Secure your spot on court.</p>
+          {/* after registering, the page becomes the player's ticket page */}
+          <h1>{ticketData ? (ticketData.isWaitlisted ? 'Waitlist' : 'Your ticket') : 'Register'}</h1>
+          <p className="kicker kicker--light">{ticketData ? (ticketData.isWaitlisted ? 'We will let you know if a spot opens up.' : 'See you on court.') : 'Secure your spot on court.'}</p>
         </div>
       </section>
       <section className="section legal legal--light legal--first legal--solo booking">
@@ -447,46 +466,51 @@ export default function Register() {
   // Ticket Confirmation View
   if (ticketData) {
     return frame(
-      <div className="reg-card reg-center reg-done">
+      <div className="reg-done-stack">
+      <div className="reg-card reg-center reg-done reg-done--head">
         <span className="reg-tag">{ticketData.isWaitlisted ? 'Waitlist confirmed' : 'Registration complete'}</span>
         <h1>{ticketData.isWaitlisted ? `You're on the waitlist, ${ticketData.name}` : `You're in, ${ticketData.name}`}</h1>
         <p className="reg-sub">
           {ticketData.isWaitlisted ? "The event is currently full, but we've reserved your spot in line." : "We've locked in your spot for the upcoming session!"}
         </p>
-        <div className={`reg-box ${ticketData.isWaitlisted ? 'reg-box--wait' : 'reg-box--ok'}`}>
-          <b>{ticketData.isWaitlisted ? 'Waitlist details' : (ticketData.isDoubles ? 'Confirmation sent' : 'Digital entry pass')}</b>
-          {ticketData.isWaitlisted
-            ? "We've emailed your waitlist confirmation. If a slot opens up, we will contact you immediately to upgrade your ticket!"
-            : (ticketData.isDoubles ? "We've emailed your confirmation. Please check your inbox for more details!" : "We've emailed your digital pass with a QR code. Please have it ready on your phone at the check-in desk!")}
+      </div>
+      {!ticketData.isWaitlisted && !ticketData.isDoubles ? (
+        <div className="reg-done--ticket">
+          <RegTicket qrId={ticketData.qrId} name={ticketData.name} event={ticketData.event} />
         </div>
-        <div className="reg-box reg-box--mail">
-          <b>Inbox check</b>
-          Please check your <strong>Spam or Junk folder</strong>{' '}if the email doesn&apos;t appear in your Primary inbox within a few minutes.
+      ) : null}
+      <div className="reg-card reg-done reg-done--next">
+        <div className="reg-next">
+          <p className="reg-next__title">{ticketData.isWaitlisted ? 'What happens next' : 'Before you play'}</p>
+          <ul className="reg-steps">
+            <li>
+              <span className="reg-steps__ico"><Mail aria-hidden="true" /></span>
+              <span>
+                <b>{ticketData.isWaitlisted ? 'Waitlist confirmation emailed' : ticketData.isDoubles ? 'Confirmation emailed' : 'Your pass is in your email too'}</b>
+                {ticketData.isWaitlisted
+                  ? 'If a slot opens up, we will contact you straight away to upgrade your ticket.'
+                  : <>Not in your inbox within a few minutes? Check your <strong>Spam or Junk</strong> folder.</>}
+              </span>
+            </li>
+            {!ticketData.isWaitlisted ? (
+              <li>
+                <span className="reg-steps__ico"><Clock aria-hidden="true" /></span>
+                <span><b>Arrive 15 minutes early</b>Bring non-marking badminton shoes. They are a must on indoor courts.</span>
+              </li>
+            ) : null}
+            <li>
+              <span className="reg-steps__ico"><RotateCcw aria-hidden="true" /></span>
+              <span><b>Plans changed?</b>Cancel at least <strong>24 hours</strong> before the session and your fee is refunded.</span>
+            </li>
+          </ul>
+          <p className="reg-ask">
+            Need to cancel or have a question?{' '}
+            <a href="https://wa.me/919037498391" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="reg-ask__wa"><path d={WA_PATH} /></svg>Message us on WhatsApp
+            </a>
+          </p>
         </div>
-        <div className="reg-box reg-box--info">
-          <p><strong>Cancellation policy:</strong> Refunds are processed if cancelled at least <strong>24 hours</strong> before the scheduled session.</p>
-          <div style={{ marginTop: 10 }}>
-            <p style={{ marginBottom: 6 }}><strong>Questions? Reach out to us:</strong></p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: 16, height: 16, fill: '#16a34a', flexShrink: 0 }}>
-                  <path d={WA_PATH} />
-                </svg>
-                <a href="https://wa.me/919037498391" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', fontWeight: 600 }}>+91 90374 98391</a>
-                <span>·</span>
-                <a href="https://wa.me/919745477798" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', fontWeight: 600 }}>+91 97454 77798</a>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                <svg viewBox="0 0 24 24" aria-hidden="true" style={{ width: 16, height: 16, fill: 'none', stroke: '#E1306C', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', flexShrink: 0 }}>
-                  <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                  <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-                </svg>
-                <a href="https://www.instagram.com/racketheadskochi__/" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', fontWeight: 600 }}>@racketheadskochi__</a>
-              </div>
-            </div>
-          </div>
-        </div>
+        <div className="reg-btns">
         <button
           className="reg-btn"
           onClick={() => {
@@ -499,6 +523,8 @@ export default function Register() {
           Register another player
         </button>
         <a className="reg-btn reg-btn--ghost" href="/" style={{ marginTop: 10 }}>Return to Homepage</a>
+        </div>
+      </div>
       </div>
     );
   }

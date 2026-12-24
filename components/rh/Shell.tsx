@@ -16,7 +16,7 @@ export default function RHShell({ page, children }: { page: string; children: Re
     <div className="rh-shell" data-rh-page={page}>
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap" precedence="default" />
-      <link rel="stylesheet" href="/styles.css?v=20261223a" precedence="high" />
+      <link rel="stylesheet" href="/styles.css?v=20261224n" precedence="high" />
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" />
       <div suppressHydrationWarning dangerouslySetInnerHTML={{ __html: LOADER_HTML }} />
       <div dangerouslySetInnerHTML={{ __html: NAV_HTML }} />

@@ -1986,3 +1986,42 @@ body { min-height: 100vh; min-height: 100svh; }
 @media (min-width: 560px) and (max-width: 860px) {
   .nav { grid-template-columns: auto; }
 }
+
+/* ---- Registration "You're in" screen: three separate containers (heading, ticket, next steps) ---- */
+.reg-done-stack { display: grid; gap: 18px; max-width: 560px; margin-inline: auto; }
+.reg-done-stack > .reg-card { margin: 0; width: 100%; max-width: none; }
+.reg-done--head { background: radial-gradient(120% 100% at 50% 0%, rgba(236, 217, 117, .38), rgba(236, 217, 117, 0) 75%), var(--white); }
+.reg-done--head h1 { margin-bottom: 8px; }
+.reg-done--head .reg-sub { margin-bottom: 0; }
+.reg-done .reg-tag { background: var(--white); border-color: rgba(59, 36, 112, .14); }
+.reg-done--ticket { padding: 8px 14px 12px; }
+.reg-done--ticket .rh-ticket-wrap { margin: 0 auto; }
+.reg-done--next { text-align: left; }
+.reg-next { text-align: left; }
+.reg-next__title { font-size: .74rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 16px; }
+.reg-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.reg-steps li { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; font-size: .92rem; line-height: 1.45; color: var(--muted); }
+.reg-steps li b { display: block; font-size: .98rem; color: var(--ink); margin-bottom: 2px; }
+.reg-steps li strong { color: var(--ink); font-weight: 600; }
+.reg-steps__ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--paper); color: var(--ink); }
+.reg-steps__ico svg { width: 19px; height: 19px; }
+.reg-ask { margin: 20px 0 0; padding-top: 16px; border-top: 1px dashed rgba(59, 36, 112, .18); font-size: .9rem; color: var(--muted); }
+.rh-shell .reg-ask a { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.reg-ask__wa { width: 16px; height: 16px; fill: #16a34a; flex: none; }
+.reg-done--next .reg-btn { margin-top: 22px; }
+/* computers: ticket on the left (stays in view), heading and next steps on the right */
+@media (min-width: 960px) {
+  .reg-done-stack { max-width: 1060px; grid-template-columns: 400px minmax(0, 1fr); grid-template-areas: "ticket head" "ticket next"; align-items: start; column-gap: 40px; row-gap: 20px; }
+  .reg-done--head { grid-area: head; text-align: left; }
+  .reg-done--head .reg-tag { margin-inline: 0; }
+  .reg-done--ticket { grid-area: ticket; align-self: center; padding: 0; }
+  .reg-done--next { grid-area: next; }
+  .reg-done-stack:not(:has(.reg-done--ticket)) { grid-template-columns: minmax(0, 720px); grid-template-areas: "head" "next"; justify-content: center; }
+  .reg-done-stack:not(:has(.reg-done--ticket)) .reg-done--head { text-align: center; }
+  .reg-done--next .reg-btn { width: auto; display: inline-flex; justify-content: center; min-width: 240px; }
+  .reg-done--next .reg-btns { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }
+  .reg-done--next .reg-btns .reg-btn { margin-top: 0 !important; flex: 1; }
+}
+@media (max-width: 480px) {
+  .reg-done-stack { gap: 14px; }
+}

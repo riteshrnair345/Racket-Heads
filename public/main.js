@@ -691,6 +691,52 @@
     };
     prev.addEventListener("click", () => nudge(-1));
     next.addEventListener("click", () => nudge(1));
+
+    // Sideways swipes / trackpad swipes move the cards too. Swiping just scrolls the page by the same
+    // distance (1 px of page scroll = 1 px of card travel), so up-down scrolling, swiping and the
+    // Prev / Next buttons always agree, and after the fourth card the page simply carries on.
+    const pageTo = (y, smooth) => {
+      if (lenis) lenis.scrollTo(y, smooth ? { duration: 0.55, force: true } : { immediate: true, force: true });
+      else window.scrollTo({ top: y, behavior: smooth ? "smooth" : "auto" });
+    };
+    const startY = () => scrollY + hs.getBoundingClientRect().top - (parseFloat(pin.style.top) || 0); // where the cards start moving
+    let sw = null;
+    hview.addEventListener("touchstart", (e) => {
+      if (!pinned || e.touches.length !== 1) return (sw = null);
+      const t = e.touches[0];
+      sw = { x: t.clientX, y: t.clientY, top: scrollY, dir: "", lastX: t.clientX, lastT: e.timeStamp, v: 0 };
+    }, { passive: true });
+    hview.addEventListener("touchmove", (e) => {
+      if (!sw || !pinned) return;
+      const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+      if (!sw.dir) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; sw.dir = Math.abs(dx) > Math.abs(dy) ? "x" : "y"; }
+      if (sw.dir !== "x") return;           // up-down swipe: the page scrolls as usual
+      e.preventDefault();
+      const s0 = startY(), lo = Math.min(sw.top, s0), hi = Math.max(sw.top, s0 + max);
+      pageTo(Math.min(hi, Math.max(lo, sw.top - dx)), false);
+      const dt = Math.max(1, e.timeStamp - sw.lastT);
+      sw.v = (t.clientX - sw.lastX) / dt; sw.lastX = t.clientX; sw.lastT = e.timeStamp;
+    }, { passive: false });
+    const endSwipe = () => {
+      if (!sw || sw.dir !== "x" || !pinned) return (sw = null);
+      // settle on a whole card: a quick flick goes to the next / previous card, a slow drag to the nearest one
+      const s0 = startY(), w = stepW(), travel = scrollY - s0, moved = (scrollY - sw.top) / w;
+      let i = travel / w;
+      // a quick flick, or a drag of a quarter card or more, moves to the next / previous card
+      i = sw.v < -0.35 || moved > 0.25 ? Math.ceil(i - 0.05) : sw.v > 0.35 || moved < -0.25 ? Math.floor(i + 0.05) : Math.round(i);
+      sw = null;
+      if (travel < 0 || travel > max) return;  // swiped from outside the moving part: leave the page where it is
+      pageTo(s0 + Math.min(max, Math.max(0, i * w)), true);
+    };
+    hview.addEventListener("touchend", endSwipe, { passive: true });
+    hview.addEventListener("touchcancel", endSwipe, { passive: true });
+    // trackpad / mouse sideways scrolling over the cards
+    hview.addEventListener("wheel", (e) => {
+      if (!pinned || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      const s0 = startY();
+      pageTo(Math.min(Math.max(scrollY, s0 + max), Math.max(Math.min(scrollY, s0), scrollY + e.deltaX)), false);
+    }, { passive: false });
     hview.addEventListener("scroll", () => { if (!pinned) render(); }, { passive: true });
     addEventListener("scroll", () => { if (pinned) render(); }, { passive: true });
     let mt; addEventListener("resize", () => { clearTimeout(mt); mt = setTimeout(measure, 120); });

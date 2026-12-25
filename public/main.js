@@ -269,7 +269,7 @@
     cur = i; const it = items[i];
     const v = visible(), k = v.indexOf(i);
     stage.innerHTML = it.type === "video"
-      ? `<video src="${esc(it.src)}" ${it.poster ? `poster="${esc(it.poster)}"` : ""} controls autoplay playsinline></video>`
+      ? `<video src="${esc(it.src)}" ${it.poster ? `poster="${esc(it.posterFull || it.poster)}"` : ""} controls autoplay playsinline></video>`
       : `<img src="${esc(it.thumb || it.src)}" alt="${esc(it.caption || "")}" decoding="async" />`;
     if (it.type !== "video" && it.thumb && it.thumb !== it.src) {
       const full = new Image(); full.decoding = "async"; full.src = it.src;
@@ -324,7 +324,8 @@
     if (yt) return { id, type: "video", src: `https://img.youtube.com/vi/${yt}/hqdefault.jpg`, link: url, ratio: 0.5625, caption };
     // photos come with a small preview for the grid; the full photo opens in the viewer
     // videos kept in the site's /media folder come with a cover picture of the same name (.jpg)
-    if (x.type === "video") return /^\/media\/[^?#]+\.mp4$/i.test(url) ? { id, type: "video", src: url, poster: url.replace(/\.mp4$/i, ".jpg"), caption } : { id, type: "video", src: url, caption };
+    // the grid uses a small cover (/media/thumbs/NAME.webp); the full cover (.jpg) is the fallback and the player's poster
+    if (x.type === "video") return /^\/media\/[^?#]+\.mp4$/i.test(url) ? { id, type: "video", src: url, poster: url.replace(/^\/media\/([^/?#]+)\.mp4$/i, "/media/thumbs/$1.webp"), posterFull: url.replace(/\.mp4$/i, ".jpg"), caption } : { id, type: "video", src: url, caption };
     return x.type === "video" ? { id, type: "video", src: url, caption } : { id, type: "photo", src: url, thumb: x.thumb || url, caption };
   }
   // Check a dashboard item really loads (and learn its shape) before it goes in the grid,
@@ -340,7 +341,8 @@
         // the cover picture has the video's shape and is far smaller than the video
         const img = new Image();
         img.onload = () => finish(true, img.naturalWidth, img.naturalHeight);
-        img.onerror = () => finish(false);
+        // no small cover for this video yet: use its full cover picture instead
+        img.onerror = () => { if (it.posterFull && it.poster !== it.posterFull) { it.poster = it.posterFull; img.src = it.poster; } else finish(false); };
         img.src = it.poster;
       } else if (it.type === "video") {
         const v = document.createElement("video");
@@ -361,9 +363,17 @@
       // only what is uploaded in the dashboard; with nothing there yet, the "Coming soon" tiles show
       const live = d && d.success && Array.isArray(d.items) ? d.items.map(fromDashboard).filter(Boolean) : [];
       if (!live.length) return buildGallery([]);
-      Promise.all(live.map(probe)).then((checked) => buildGallery(checked.filter(Boolean)));
+      // show the gallery as soon as the first 12 tiles (the first screen) are checked; the rest are
+      // checked in the background, so the page never waits for every picture to download
+      const FIRST = 12, rest = live.slice(FIRST);
+      rest.forEach((it) => { it.pending = true; });
+      Promise.all(live.slice(0, FIRST).map(probe)).then((checked) => {
+        buildGallery(checked.filter(Boolean).concat(rest));
+        rest.forEach((it) => probe(it).then((ok) => { it.pending = false; if (setShape) setShape(it, !!ok); }));
+      });
     });
   }
+  let setShape = null;
   function buildGallery(list) {
     const isPlaceholder = !list.length;
     items = isPlaceholder
@@ -488,8 +498,16 @@
       grid.replaceChildren(...colEls, hold);
     }
     let gt; addEventListener("resize", () => { clearTimeout(gt); gt = setTimeout(() => { const c = (S.galleryLayout || "bento") === "bento" ? bentoCols() : innerWidth >= 1024 ? 3 : innerWidth > 330 ? 2 : 1; if (c !== lastCols) layoutGrid(); }, 150); });
+    // a tile checked in the background: record its shape, or take it out if its file does not load
+    let st;
+    setShape = (it, ok) => {
+      const t = allTiles.find((x) => items[+x.dataset.i] === it); if (!t) return;
+      if (!ok) { allTiles.splice(allTiles.indexOf(t), 1); t.remove(); }
+      else t.dataset.ratio = it.ratio || "";
+      clearTimeout(st); st = setTimeout(applyView, 120);
+    };
     // items without a recorded shape: re-arrange once their real size is known
-    allTiles.filter((t) => !(parseFloat(t.dataset.ratio) > 0)).forEach((t) => {
+    allTiles.filter((t) => !(parseFloat(t.dataset.ratio) > 0) && !(items[+t.dataset.i] || {}).pending).forEach((t) => {
       const m = t.querySelector("img, video"); if (!m) return;
       m.addEventListener(m.tagName === "IMG" ? "load" : "loadedmetadata", () => layoutGrid(), { once: true });
       if (m.tagName === "VIDEO") m.preload = "metadata";

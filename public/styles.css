@@ -543,10 +543,17 @@ a.fcard:hover { background: rgba(255, 255, 255, .06); border-color: rgba(232, 90
 @keyframes fade { from { opacity: 0; } }
 
 /* Scroll reveal */
-.reveal { opacity: 0; transform: translateY(28px); transition: opacity .8s var(--ease) var(--d, 0s), transform .8s var(--ease) var(--d, 0s); }
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity .55s var(--ease) var(--d, 0s), transform .55s var(--ease) var(--d, 0s); }
 .band.reveal { transform: translateY(28px) rotate(-3deg); }
 .reveal.is-in { opacity: 1; transform: none; }
 .band.reveal.is-in { transform: rotate(-3deg); }
+/* first screen of each page: shows straight away with a short rise, without waiting for the page's scripts */
+@keyframes rh-rise { from { opacity: 0; transform: translateY(14px); } }
+.page-hero .reveal,
+.page-hero + .section .filters.reveal,
+.page-hero + .section .book.reveal,
+.page-hero + .section .legal__intro.reveal,
+.page-hero + .section .legal__others.reveal { opacity: 1; transform: none; transition: none; animation: rh-rise .5s var(--ease) both; animation-delay: calc(var(--d, 0s) * .6); }
 
 :focus-visible { outline: 3px solid var(--pink); outline-offset: 3px; }
 

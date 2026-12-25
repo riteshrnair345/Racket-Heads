@@ -16,27 +16,16 @@ type Props = {
   event?: { name?: string; date?: string; time?: string; venue?: string } | null;
 };
 
-// "RHK-0042-someone@mail.com" was base64-encoded into the QR id: show only the player number part
-const ticketNo = (qrId: string) => {
-  try {
-    const raw = atob(qrId.replace(/-/g, '+').replace(/_/g, '/'));
-    const id = raw.split('-').slice(0, 2).join('-');
-    return /^[A-Za-z]+-?\d+$/.test(id) ? id : raw.split('-')[0];
-  } catch {
-    return '';
-  }
-};
-
 const niceDate = (d?: string) => {
   if (!d) return '';
   const t = new Date(d + (d.length === 10 ? 'T00:00:00' : ''));
   return isNaN(t.getTime()) ? d : t.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 };
 
-// Draws the pass as one picture (club colours, event, QR, player, ticket no.) for the player to keep.
-async function drawPass(o: { qr: string; name: string; eventName: string; when: string; venue: string; no: string }) {
+// Draws the pass as one picture (club colours, event, QR, player) for the player to keep.
+async function drawPass(o: { qr: string; name: string; eventName: string; when: string; venue: string }) {
   if (document.fonts) { try { await Promise.all([document.fonts.load('80px Anton'), document.fonts.load('700 40px Inter')]); } catch {} }
-  const W = 1080, H = 1340, c = document.createElement('canvas');
+  const W = 1080, H = 1310, c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
   if (!g) throw new Error('no canvas');
@@ -84,8 +73,6 @@ async function drawPass(o: { qr: string; name: string; eventName: string; when: 
   g.beginPath(); g.moveTo(L, Y + BODY - 120); g.lineTo(R, Y + BODY - 120); g.stroke(); g.setLineDash([]);
   g.fillStyle = 'rgba(255,255,255,.6)'; g.font = '700 26px Inter, Arial, sans-serif'; g.fillText('PLAYER', L, Y + BODY - 56);
   g.fillStyle = '#fff'; g.textAlign = 'right'; fit(o.name, (px) => `700 ${px}px Inter, Arial, sans-serif`, R - L - 200, 40); g.fillText(o.name, R, Y + BODY - 54);
-  // ticket number under the pass, on the cream background
-  if (o.no) { g.textAlign = 'center'; g.fillStyle = 'rgba(59,36,112,.55)'; g.font = '700 26px Inter, Arial, sans-serif'; g.fillText(`NO. ${o.no}`, W / 2, EDGE + 74); }
   return new Promise<Blob>((ok, bad) => c.toBlob((b) => (b ? ok(b) : bad(new Error('no image'))), 'image/png'));
 }
 
@@ -114,7 +101,6 @@ export default function RegTicket({ qrId, name, event }: Props) {
     return () => { m.removeEventListener('change', on); pm.removeEventListener('change', onPm); };
   }, []);
 
-  const no = ticketNo(qrId);
   const when = [niceDate(event?.date), event?.time].filter(Boolean).join(' · ');
 
   // Tearing the stub = "keep your pass": a picture of the pass is saved to the phone (Photos via the share
@@ -123,8 +109,8 @@ export default function RegTicket({ qrId, name, event }: Props) {
     if (!qr) return;
     setSaved('saving');
     try {
-      const blob = await drawPass({ qr, name, eventName: event?.name || 'Weekend session', when, venue: event?.venue || '', no });
-      const file = new File([blob], `racketheads-pass${no ? '-' + no : ''}.png`, { type: 'image/png' });
+      const blob = await drawPass({ qr, name, eventName: event?.name || 'Weekend session', when, venue: event?.venue || '' });
+      const file = new File([blob], 'racketheads-entry-pass.png', { type: 'image/png' });
       const touch = matchMedia('(pointer: coarse)').matches;
       if (touch && navigator.canShare?.({ files: [file] })) {
         try { await navigator.share({ files: [file], title: 'RacketHeads entry pass' }); setSaved('saved'); return; }
@@ -172,7 +158,6 @@ export default function RegTicket({ qrId, name, event }: Props) {
           <div className="rh-ticket__stub">
             <span className="rh-ticket__admit">Admit one</span>
             <span className="rh-ticket__stubline">RacketHeads Kochi{event?.date ? ` · ${niceDate(event.date)}` : ''}</span>
-            {no ? <span className="rh-ticket__no">No. {no}</span> : null}
             <span className="rh-ticket__tearcue">Tear off to keep your pass</span>
           </div>
         }
